@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useStudy } from '../../state/StudyContext';
+import { analyze, type Analysis } from '../../engine/statistics';
+import type { Project } from '../../types/domain';
+import { formatTime, timecode } from '../../engine/timeFormat';
+import { SyntheticStage } from '../phase1/SyntheticStage';
+
+const cache = new WeakMap<Project, Analysis>();
+export function getAnalysis(p: Project): Analysis {
+  let a = cache.get(p); if (!a) { a = analyze(p); cache.set(p, a); } return a;
+}
+export function useAnalysis(): Analysis {
+  const { project } = useStudy();
+  return useMemo(() => getAnalysis(project), [project]);
+}
+export function useFmt() {
+  const { project } = useStudy();
+  return (s: number, d = 1) => formatTime(s, project.timeUnit, d);
+}
+export const unitLabel = (u: Project['timeUnit']) => (u === 'cmin' ? 'cmin' : u === 'mmss' ? 'mm:ss' : 's');
+
+/** Floating Picture-in-Picture clip player with quick Muda tagging. */
+export function PipVideoModal() {
+  const { project, ui, store } = useStudy();
+  const pip = ui.pip;
+  const [t, setT] = useState(0);
+  const vref = useRef<HTMLVideoElement>(null);
+  const video = pip ? project.videos.find(v => v.id === pip.videoId) : undefined;
+  const url = video ? ui.videoUrls[video.id] : undefined;
+  const start = pip ? Math.max(0, pip.startSec - 1) : 0; const end = pip ? pip.endSec + 1 : 0;
+
+  useEffect(() => {
+    if (!pip) return;
+    setT(start);
+    if (video?.isSyntheticDemo || !url) {
+      const id = setInterval(() => setT(x => (x + 0.1 > end ? start : x + 0.1)), 100);
+      return () => clearInterval(id);
+    }
+    const v = vref.current; if (!v) return;
+    const onTime = () => { if (v.currentTime >= end) v.currentTime = start; setT(v.currentTime); };
+    const onMeta = () => { v.currentTime = start; void v.play().catch(() => {}); };
+    v.addEventListener('timeupdate', onTime); v.addEventListener('loadedmetadata', onMeta);
+    if (v.readyState >= 1) onMeta();
+    return () => { v.removeEventListener('timeupdate', onTime); v.removeEventListener('loadedmetadata', onMeta); };
+  }, [pip, url, video?.isSyntheticDemo, start, end]);
+
+  if (!pip) return null;
+  const obs = pip.obsId ? project.observations.find(o => o.id === pip.obsId) : undefined;
+  const op = obs ? project.operations.find(o => o.id === obs.operationId) : undefined;
+  return (
+    <div className="pip" id="pip-modal" role="dialog" aria-label="Video clip">
+      <header>
+        <b className="grow small">{op?.name ?? 'Clip'} · {timecode(pip.startSec)} → {timecode(pip.endSec)}</b>
+        <button className="btn sm" title="Open in Video Timing" onClick={() => { store.setActive({ activeVideoId: pip.videoId }); store.setView('phase1'); store.media.seek(pip.startSec); if (pip.obsId) store.setUiFlag({ selectedObsId: pip.obsId }); store.setPip(null); }}>Open in timeline</button>
+        <button className="btn sm" id="pip-close" aria-label="Close clip" onClick={() => store.setPip(null)}>✕</button>
+      </header>
+      <div style={{ background: '#000', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}>
+        {!video ? <span style={{ color: '#ccc' }}>Video removed</span>
+          : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />
+            : url ? <video ref={vref} src={url} muted playsInline style={{ width: '100%', height: '100%' }} />
+              : <span style={{ color: '#ccc', padding: 12, textAlign: 'center' }}>Video file not linked — relink it in Video Timing to watch the clip.</span>}
+      </div>
+      {obs ? (
+        <div style={{ padding: 8 }} className="col">
+          <span className="small muted">Quick Muda tag ({(obs.endSec - obs.startSec).toFixed(1)} s)</span>
+          <div className="row wrap" id="pip-muda">
+            {project.mudaTags.map(m => <button key={m.id} className={`chip ${obs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(obs.id, m.id)}><span className="dot" style={{ background: m.color }} />{m.name}</button>)}
+          </div>
+          <input type="text" placeholder="Kaizen note" value={obs.kaizenNote} onChange={e => store.editObs(obs.id, { kaizenNote: e.target.value })} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

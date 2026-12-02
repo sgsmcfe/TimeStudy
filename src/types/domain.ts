@@ -1,0 +1,86 @@
+export type Category = 'VA' | 'NNVA' | 'MUDA' | 'MACHINE';
+export type BatchMode = 'one_piece' | 'batch' | 'periodic';
+export type Scope = 'cyclic' | 'off_cycle';
+export type FrequencyMode = 'every_x_pieces' | 'per_time_interval' | 'per_changeover';
+export type TimeUnit = 'sec' | 'cmin' | 'mmss';
+export type UnitSystem = 'metric_25cm' | 'imperial_1ft';
+export type RegimeId = '1x8' | '2x8' | '3x8_5d' | '4x8' | '5x8';
+export type LocationKind = 'rack' | 'tool_board' | 'buffer' | 'qc' | 'scrap' | 'supermarket' | 'printer' | 'other';
+export type AccessSide = 'top' | 'bottom' | 'left' | 'right' | 'center';
+
+export interface VideoAsset { id: string; name: string; durationSec: number; fileName: string; isSyntheticDemo: boolean; }
+export interface Station { id: string; name: string; code: string; color: string; order: number; }
+export interface Location { id: string; name: string; code: string; kind: LocationKind; isOffProcess: boolean; color: string; }
+export interface Operator { id: string; name: string; code: string; color: string; role: 'line' | 'support'; defaultStationId?: string; }
+export interface MudaTag { id: string; name: string; color: string; builtin: boolean; }
+
+export interface FrequencyConfig {
+  mode: FrequencyMode;
+  piecesInterval: number;
+  timeIntervalSec: number;
+  manualDurationSec?: number;
+  originStationId?: string;
+}
+
+export interface Operation {
+  id: string; sequenceOrder: number; name: string; code: string;
+  scope: Scope; category: Category;
+  defaultStationId?: string; defaultOperatorId?: string; defaultLocationId?: string;
+  batchMode: BatchMode; defaultBatchSize: number;
+  frequencyConfig?: FrequencyConfig;
+  defaultMudaTagIds: string[]; kaizenNote: string; manualLrtOverrideSec?: number;
+}
+
+export interface Observation {
+  id: string; videoId: string; operationId: string;
+  stationId?: string; locationId?: string; operatorId: string;
+  startSec: number; endSec: number;
+  batchMode: BatchMode; batchSize: number;
+  mudaTagIds: string[]; kaizenNote: string; excluded: boolean; cycleIndex?: number;
+}
+
+export interface WipBuffer {
+  id: string; name: string; afterOperationId?: string; fromStationId?: string; toStationId?: string;
+  wipMin: number; wipAvg: number; wipMax: number; maxCapacity: number; transferBatchSize: number;
+  locationId?: string; note: string;
+}
+
+export interface LayoutBlock {
+  id: string; type: 'station' | 'location' | 'obstacle'; refId?: string; label: string;
+  x: number; y: number; width: number; height: number; accessSide: AccessSide; color: string;
+}
+export interface ShopfloorLayout {
+  unitSystem: UnitSystem; gridCols: number; gridRows: number; blocks: LayoutBlock[];
+  backgroundImage?: { dataUrl: string; opacity: number; scale: number; offsetX: number; offsetY: number };
+}
+
+export interface ShiftRegime { id: RegimeId; label: string; shiftsPerWeek: number; daysPerWeek: number; }
+export interface TaktConfig {
+  mode: 'direct' | 'calculated';
+  taktSeconds: number;
+  shiftGrossMin: number; plannedBreaksMin: number; oeePct: number;
+  demandPeriod: 'shift' | 'day' | 'week' | 'year';
+  customerDemand: number; activeRegime: RegimeId; workingWeeksPerYear: number;
+  regimes: ShiftRegime[]; targetCyclePct: number;
+}
+export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
+
+export interface KaizenState {
+  active: boolean;
+  /** operationId -> new bar key (operatorId or stationId depending on view) */
+  moves: Record<string, string>;
+  virtualBars: { id: string; name: string }[];
+  eliminateMuda: boolean;
+  eliminateVariation: boolean;
+  targetTimes: Record<string, number>;
+}
+
+export interface Project {
+  id: string; name: string; description: string; schemaVersion: number;
+  videos: VideoAsset[]; stations: Station[]; locations: Location[]; operators: Operator[];
+  operations: Operation[]; observations: Observation[]; buffers: WipBuffer[]; mudaTags: MudaTag[];
+  layout: ShopfloorLayout; takt: TaktConfig; lrt: LrtConfig; timeUnit: TimeUnit; kaizen: KaizenState;
+  updatedAt: number;
+}
+
+export const SCHEMA_VERSION = 1;

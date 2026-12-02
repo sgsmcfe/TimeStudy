@@ -1,0 +1,132 @@
+import { describe, it, expect } from 'vitest';
+import { computeYamazumi, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { buildDemoProject } from '../../data/demoProject';
+import { obs, op, proj } from './helpers';
+import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
+import { analyze } from '../statistics';
+
+const small = () => {
+  const p = proj();
+  p.takt.taktSeconds = 25;
+  p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }, { id: 's2', name: 'S2', code: '', color: '', order: 2 }];
+  p.operators = [{ id: 'o1', name: 'O1', code: '', color: '', role: 'line' }, { id: 'o2', name: 'O2', code: '', color: '', role: 'line' }];
+  p.operations = [
+    op('va', 1, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1' }), op('mud', 2, { category: 'MUDA', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+    op('mach', 3, { category: 'MACHINE', defaultOperatorId: 'o2', defaultStationId: 's2' }), op('nn', 4, { category: 'NNVA', defaultOperatorId: 'o2', defaultStationId: 's2' }),
+    op('off', 5, { scope: 'off_cycle', category: 'NNVA', defaultOperatorId: 'o2', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 1, manualDurationSec: 50 } }),
+  ];
+  const mk = (id: string, opId: string, who: string, st: string, d: number, k: number) => [obs(`${id}a`, opId, who, k * 100, k * 100 + d, { stationId: st }), obs(`${id}b`, opId, who, k * 100 + 50, k * 100 + 50 + d, { stationId: st })];
+  p.observations = [...mk('va', 'va', 'o1', 's1', 10, 0), ...mk('mud', 'mud', 'o1', 's1', 3, 0), ...mk('mach', 'mach', 'o2', 's2', 12, 0), ...mk('nn', 'nn', 'o2', 's2', 5, 0)];
+  return p;
+};
+const sum = (x: number[]) => x.reduce((s, v) => s + v, 0);
+
+describe('Yamazumi', () => {
+  it('stacks categories by operator; machine excluded by default; off-cycle toggle', () => {
+    const p = small();
+    const r = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true });
+    const o1 = r.bars.find(b => b.key === 'o1')!, o2 = r.bars.find(b => b.key === 'o2')!;
+    expect(o1.va).toBe(10); expect(o1.muda).toBe(3); expect(o1.total).toBe(13);
+    expect(o2.machine).toBe(0); expect(o2.nnva).toBe(5); expect(o2.offCycle).toBeCloseTo(5, 9); expect(o2.total).toBeCloseTo(10, 9);
+    const noOff = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false });
+    expect(noOff.bars.find(b => b.key === 'o2')!.total).toBe(5);
+    const withMachine = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true });
+    expect(withMachine.bars.find(b => b.key === 'o2')!.machine).toBe(12);
+  });
+  it('station view includes machine by default and puts off-cycle in the support column', () => {
+    const r = computeYamazumi(small(), { view: 'station', metric: 'lrt', includeOffCycle: true });
+    expect(r.bars.find(b => b.key === 's2')!.machine).toBe(12);
+    const off = r.bars.find(b => b.key === OFF_STATION)!; expect(off.kind).toBe('support'); expect(off.offCycle).toBeCloseTo(5, 9);
+    expect(r.bars[r.bars.length - 1]!.key).toBe(OFF_STATION);
+    expect(r.kpis.bottleneckKey).toBe('s2'); // support column never the bottleneck
+  });
+  it('metric modes: lrt_var adds hatched variation, mean/max use stats', () => {
+    const p = small(); p.observations.push(obs('vax', 'va', 'o1', 900, 916, { stationId: 's1' }));
+    const lrtVar = computeYamazumi(p, { view: 'operator', metric: 'lrt_var', includeOffCycle: false }).bars.find(b => b.key === 'o1')!;
+    expect(lrtVar.variation).toBeGreaterThan(0); expect(lrtVar.va).toBe(10);
+    expect(computeYamazumi(p, { view: 'operator', metric: 'max', includeOffCycle: false }).bars.find(b => b.key === 'o1')!.va).toBe(16);
+    expect(computeYamazumi(p, { view: 'operator', metric: 'mean', includeOffCycle: false }).bars.find(b => b.key === 'o1')!.va).toBeCloseTo((10 + 10 + 16) / 3, 9);
+  });
+  it('KPIs: bottleneck, LBE bounds, headcount rounding, VA %', () => {
+    const k = computeYamazumi(small(), { view: 'operator', metric: 'lrt', includeOffCycle: false }).kpis;
+    expect(k.bottleneckSec).toBe(13); expect(k.lbePct).toBeCloseTo(((13 + 5) / (2 * 13)) * 100, 9);
+    expect(k.headcountRaw).toBeCloseTo(18 / 25, 9); expect(k.headcount).toBe(1);
+    expect(k.vaPct).toBeCloseTo((10 / (10 + 3 + 5)) * 100, 9);
+    const exact = small(); exact.takt.taktSeconds = 18; // 18/18 = 1.0000 must not become 2
+    expect(computeYamazumi(exact, { view: 'operator', metric: 'lrt', includeOffCycle: false }).kpis.headcount).toBe(1);
+  });
+  it('Kaizen future state: moves conserve total work; water spider offloads off-cycle', () => {
+    const p = small();
+    const cur = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true });
+    p.kaizen = moveOperation(p.kaizen, 'mud', 'o2');
+    const moved = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true });
+    expect(sum(moved.bars.map(b => b.total))).toBeCloseTo(sum(cur.bars.map(b => b.total)), 9);
+    expect(moved.bars.find(b => b.key === 'o1')!.muda).toBe(0);
+    p.kaizen = addWaterSpider(p, 'operator');
+    const ws = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true });
+    const spider = ws.bars.find(b => b.kind === 'virtual')!; expect(spider.offCycle).toBeCloseTo(5, 9);
+    expect(ws.bars.find(b => b.key === 'o2')!.offCycle).toBe(0);
+    expect(computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }).bars.find(b => b.kind === 'virtual')).toBeUndefined(); // current state untouched
+  });
+  it('Kaizen: eliminate Muda, target times and variation removal', () => {
+    const p = small(); p.kaizen = { ...p.kaizen, active: true, eliminateMuda: true, targetTimes: { va: 8 } };
+    const r = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false, future: true }).bars.find(b => b.key === 'o1')!;
+    expect(r.muda).toBe(0); expect(r.va).toBe(8);
+  });
+  it('unassigned operations are shown only when they carry load', () => {
+    const p = small(); p.operations.push(op('orph', 9, { category: 'VA' }));
+    p.observations.push(obs('or1', 'orph', '', 0, 5), obs('or2', 'orph', '', 10, 15));
+    expect(computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false }).bars.some(b => b.key === UNASSIGNED)).toBe(true);
+    expect(computeYamazumi(small(), { view: 'operator', metric: 'lrt', includeOffCycle: false }).bars.some(b => b.key === UNASSIGNED)).toBe(false);
+  });
+  it('empty project and zero takt yield zeros', () => {
+    const r = computeYamazumi(proj(), { view: 'operator', metric: 'lrt', includeOffCycle: true });
+    expect(r.bars).toEqual([]); expect(r.kpis.lbePct).toBe(0); expect(r.kpis.headcount).toBe(0);
+    const p = small(); p.takt.taktSeconds = 0;
+    expect(computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }).kpis.headcount).toBe(0);
+  });
+  it('demo project: Operator 2 is the bottleneck above takt', () => {
+    const d = buildDemoProject();
+    const r = computeYamazumi(d, { view: 'operator', metric: 'lrt', includeOffCycle: true });
+    expect(r.kpis.bottleneckKey).toBe('op2'); expect(r.kpis.bottleneckSec).toBeGreaterThan(25);
+  });
+});
+
+describe('Gantt', () => {
+  it('packRows places overlapping items on separate rows and reuses freed rows', () => {
+    const items = [{ start: 0, end: 10, row: 0 }, { start: 5, end: 12, row: 0 }, { start: 10, end: 14, row: 0 }, { start: 12, end: 20, row: 0 }];
+    expect(packRows(items)).toBe(2);
+    expect(items[0]!.row).toBe(0); expect(items[1]!.row).toBe(1); expect(items[2]!.row).toBe(0); expect(items[3]!.row).toBe(1);
+    expect(packRows([])).toBe(0);
+  });
+  it('mergedBusy merges overlaps', () => { expect(mergedBusy([[0, 5], [3, 8], [10, 12]])).toBe(10); expect(mergedBusy([])).toBe(0); });
+  it('observed gantt: lanes by operator / station / combined, idle gaps, off-station lane', () => {
+    const p = small(); p.observations.push(obs('ns', 'off', 'o2', 300, 310));
+    const byOp = observedGantt(p, { group: 'operator' });
+    expect(byOp.map(l => l.key).sort()).toEqual(['o1', 'o2']);
+    const o1 = byOp.find(l => l.key === 'o1')!; expect(o1.busySec + o1.idleSec).toBeCloseTo(o1.spanEnd - o1.spanStart, 9);
+    const bySt = observedGantt(p, { group: 'station' }); expect(bySt.some(l => l.key === OFF_STATION)).toBe(true);
+    expect(observedGantt(p, { group: 'combined' }).length).toBeGreaterThanOrEqual(3);
+  });
+  it('simultaneous operations of one operator are stacked in sub-rows', () => {
+    const p = small(); p.observations = [obs('a', 'va', 'o1', 0, 10), obs('b', 'mud', 'o1', 5, 12), obs('c', 'nn', 'o1', 6, 9)];
+    const lane = observedGantt(p, { group: 'operator' })[0]!; expect(lane.rows).toBe(3);
+  });
+  it('filters by video and time window; ignores excluded/invalid', () => {
+    const p = small(); p.observations = [obs('a', 'va', 'o1', 0, 10), obs('b', 'va', 'o1', 50, 60, { videoId: 'v2' }), obs('c', 'va', 'o1', 70, 80, { excluded: true }), obs('d', 'va', 'o1', 90, 80)];
+    expect(observedGantt(p, { group: 'operator', videoId: 'v1' })[0]!.items.length).toBe(1);
+    expect(observedGantt(p, { group: 'operator', from: 40 })[0]!.items.map(i => i.id)).toEqual(['b']);
+  });
+  it('standard cycle: sequential manual work, machine masked in parallel, off-cycle reported separately', () => {
+    const s = standardGantt(small(), 'operator');
+    const o2 = s.lanes.find(l => l.key === 'o2')!;
+    const mach = o2.items.find(i => i.machine)!; const nn = o2.items.find(i => !i.machine)!;
+    expect(mach.start).toBe(0); expect(mach.end).toBe(12); expect(nn.start).toBe(0);
+    expect(o2.offCycleSec).toBeCloseTo(5, 9);
+    const o1 = s.lanes.find(l => l.key === 'o1')!; expect(o1.totalSec).toBe(13);
+    expect(s.taktSec).toBe(25); expect(s.maxSec).toBe(13);
+    const st = standardGantt(small(), 'station'); expect(st.lanes.length).toBe(3); expect(st.lanes.find(l => l.key === OFF_STATION)!.offCycleSec).toBeCloseTo(5, 9);
+  });
+  it('standard gantt on empty project', () => { expect(standardGantt(proj(), 'operator')).toMatchObject({ lanes: [], maxSec: 0 }); });
+  it('analysis passthrough: demo has 2 unexplained spikes', () => { expect(analyze(buildDemoProject()).unexplainedCount).toBe(2); });
+});

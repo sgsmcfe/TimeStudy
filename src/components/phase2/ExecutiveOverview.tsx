@@ -1,0 +1,56 @@
+import { useMemo } from 'react';
+import { useStudy } from '../../state/StudyContext';
+import { useAnalysis, useFmt } from './shared';
+import { Card, ChartFrame, Kpi, pageTitle } from '../common';
+import { ParetoChart, YamazumiChart } from './charts';
+import { computeYamazumi } from '../../engine/yamazumi';
+import { computeSpaghetti } from '../../engine/spaghetti';
+import { computeVsm } from '../../engine/vsm';
+import { computeCapacity, computeTakt } from '../../engine/capacity';
+import { fmtInt } from '../../engine/timeFormat';
+
+export function ExecutiveOverview() {
+  const { project, store } = useStudy();
+  const a = useAnalysis(); const fmt = useFmt();
+  const takt = computeTakt(project.takt);
+  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
+  const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
+  const vsm = useMemo(() => computeVsm(project, 'takt', a), [project, a]);
+  const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec), [project.takt, yam]);
+  const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
+  const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  return (
+    <div id="view-overview">
+      {pageTitle(`Executive Overview — ${project.name}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations`)}
+      <div className="kpis">
+        <Kpi label="Takt" value={fmt(takt.taktSec)} />
+        <Kpi id="kpi-bottleneck" label="Bottleneck" value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
+        <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />
+        <Kpi label="Headcount" value={`${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}`} />
+        <Kpi label="Lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />
+        <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
+        <Kpi label="Lead time / PCE" value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
+        <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : 'good'} sub={active ? `${active.utilizationPct.toFixed(0)}% utilization` : ''} />
+      </div>
+      <div className="grid2">
+        <Card title="Yamazumi (operators)" actions={<button className="btn sm" onClick={() => store.setView('yamazumi')}>Open →</button>}>
+          <ChartFrame name="overview-yamazumi"><YamazumiChart bars={yam.bars} taktSec={takt.taktSec} fmt={fmt} opName={opName} highlightKey={yam.kpis.bottleneckKey} /></ChartFrame>
+        </Card>
+        <Card title="Muda Pareto" actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
+          <ChartFrame name="overview-pareto"><ParetoChart rows={a.pareto} fmt={fmt} /></ChartFrame>
+        </Card>
+        <Card title="Capacity by regime" actions={<button className="btn sm" onClick={() => store.setView('capacity')}>Open →</button>}>
+          <table className="t"><thead><tr><th>Regime</th><th className="num">Pcs / week</th><th className="num">Utilization</th></tr></thead><tbody>
+            {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{Number.isFinite(r.utilizationPct) ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
+          </tbody></table>
+        </Card>
+        <Card title="Top Kaizen opportunities" actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
+          <table className="t"><tbody>
+            {a.kaizen.slice().sort((x, y) => y.lostSec - x.lostSec).slice(0, 6).map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td style={{ whiteSpace: 'normal' }} className="small">{k.note || k.mudaNames.join(', ')}</td><td className="num">{fmt(k.lostSec)}</td></tr>)}
+          </tbody></table>
+          {!a.kaizen.length ? <p className="muted">No opportunities recorded yet.</p> : null}
+        </Card>
+      </div>
+    </div>
+  );
+}

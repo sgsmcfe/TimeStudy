@@ -1,0 +1,148 @@
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PORT = 4173;
+const URL = `http://127.0.0.1:${PORT}/`;
+const SHOTS = path.resolve('e2e-shots');
+fs.mkdirSync(SHOTS, { recursive: true });
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch { /* retry */ }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error(`Preview server did not start within ${timeoutMs}ms`);
+}
+
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+  stdio: 'ignore',
+});
+
+const errors = [];
+let browser;
+
+try {
+  await waitForServer(URL);
+  browser = await chromium.launch({
+    executablePath: '/usr/bin/google-chrome',
+    headless: true,
+    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+  });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+
+  page.on('pageerror', err => errors.push(`PAGEERROR: ${err.message}`));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(`CONSOLE.ERROR: ${msg.text()}`); });
+
+  await page.goto(URL, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#phase1');
+  await page.waitForSelector('#synthetic-stage');
+
+  // 1. Phase 1 screenshot & layouts
+  await page.screenshot({ path: path.join(SHOTS, '01-phase1.png') });
+  await page.getByText('Left / Right').click();
+  if ((await page.getAttribute('#phase1', 'data-layout')) !== 'split_h') throw new Error('Expected split_h layout');
+  await page.getByText('Cinema').click();
+  await page.click('#btn-drawer');
+  await page.waitForSelector('#cinema-drawer');
+  await page.getByText('Top / Bottom').click();
+
+  // Record a quick observation via virtual clock & lane click
+  const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+  await page.evaluate(() => window.__timestudy.media.seek(12));
+  await page.click('#lane-fetch');
+  await page.waitForSelector('#rec-indicator');
+  await page.evaluate(() => window.__timestudy.media.seek(17.2));
+  await page.click('#lane-fetch');
+  const obsAfter = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+  if (obsAfter !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${obsAfter}`);
+  await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
+
+  // 2. Executive Overview
+  await page.click('#nav-overview');
+  await page.waitForSelector('#view-overview');
+  await page.screenshot({ path: path.join(SHOTS, '02-overview.png') });
+
+  // 3. Variations & Mudas + PiP tagging
+  await page.click('#nav-variations');
+  await page.waitForSelector('#view-variations');
+  const spikes0 = Number(await page.textContent('#kpi-spikes .v'));
+  if (!(spikes0 > 0)) throw new Error('Expected unexplained spikes in demo');
+  await page.locator('#table-spikes button:has-text("Watch")').first().click();
+  await page.waitForSelector('#pip-modal');
+  await page.screenshot({ path: path.join(SHOTS, '03-variations-pip.png') });
+  await page.locator('#pip-muda button:has-text("Motion")').click();
+  const spikes1 = Number(await page.textContent('#kpi-spikes .v'));
+  if (spikes1 !== spikes0 - 1) throw new Error(`Expected spikes to drop from ${spikes0} to ${spikes0 - 1}, got ${spikes1}`);
+  await page.click('#pip-close');
+
+  // 4. Gantt & SWCT
+  await page.click('#nav-gantt');
+  await page.waitForSelector('#view-gantt');
+  await page.waitForSelector('#chart-gantt-observed');
+  await page.waitForSelector('#chart-gantt-swct');
+  await page.screenshot({ path: path.join(SHOTS, '04-gantt.png') });
+
+  // 5. Yamazumi Future State + Water Spider + A3 Presentation Mode
+  await page.click('#nav-yamazumi');
+  await page.waitForSelector('#view-yamazumi');
+  await page.getByText('Kaizen Future State').click();
+  await page.waitForSelector('#kaizen-panel');
+  await page.click('#btn-water-spider');
+  await page.click('#btn-a3');
+  await page.screenshot({ path: path.join(SHOTS, '05-yamazumi-future.png') });
+  await page.click('#btn-a3');
+
+  // 6. Spaghetti Layout
+  await page.click('#nav-spaghetti');
+  await page.waitForSelector('#view-spaghetti');
+  await page.waitForSelector('#chart-spaghetti');
+  await page.getByText('Straight line').click();
+  await page.getByText('Aisle routing (A*)').click();
+  await page.screenshot({ path: path.join(SHOTS, '06-spaghetti.png') });
+
+  // 7. Mini-VSM & WIP
+  await page.click('#nav-vsm');
+  await page.waitForSelector('#view-vsm');
+  await page.waitForSelector('#chart-vsm');
+  await page.screenshot({ path: path.join(SHOTS, '07-vsm.png') });
+
+  // 8. Takt & Capacity
+  await page.click('#nav-capacity');
+  await page.waitForSelector('#view-capacity');
+  const capRows = await page.locator('#table-capacity tbody tr').count();
+  if (capRows !== 5) throw new Error(`Expected 5 shift regimes, got ${capRows}`);
+  await page.screenshot({ path: path.join(SHOTS, '08-capacity.png') });
+
+  // 9. Exports: verify Excel .xlsx download
+  await page.click('#nav-exports');
+  await page.waitForSelector('#view-exports');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#btn-export-xlsx'),
+  ]);
+  const dlPath = await download.path();
+  const stat = fs.statSync(dlPath);
+  if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
+
+  // 10. Dark mode + 1280x720 check
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('#btn-theme');
+  await page.click('#nav-overview');
+  await page.waitForSelector('#view-overview');
+  await page.screenshot({ path: path.join(SHOTS, '09-dark-overview.png') });
+
+  if (errors.length) {
+    throw new Error(`Browser errors detected:\n${errors.join('\n')}`);
+  }
+  console.log(`E2E PASSED: 10/10 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
+} finally {
+  if (browser) await browser.close();
+  server.kill('SIGTERM');
+}

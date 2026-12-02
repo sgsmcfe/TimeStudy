@@ -1,0 +1,63 @@
+import { useStudy } from '../state/StudyContext';
+import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
+import { supportsFolderAutosave } from '../storage/persistence';
+
+const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', exports: '📤' };
+const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity'];
+
+export function Sidebar() {
+  const { project, ui, store } = useStudy();
+  const collapsed = ui.prefs.sidebarCollapsed;
+  const item = (v: ViewId) => (
+    <button key={v} className="nav-item" id={`nav-${v}`} aria-current={ui.view === v ? 'page' : undefined} title={VIEW_LABELS[v]} onClick={() => store.setView(v)}>
+      <span className="nav-ico" aria-hidden>{ICONS[v]}</span><span className="nav-label">{VIEW_LABELS[v]}</span>
+    </button>
+  );
+  const as = ui.autosave;
+  const asLabel = !supportsFolderAutosave() ? 'Browser storage only' : as.status === 'saved' ? `Autosaved · ${as.folder}` : as.status === 'saving' ? 'Saving…' : as.status === 'needs_permission' ? 'Reconnect autosave folder' : as.status === 'error' ? 'Autosave error' : 'Choose autosave folder';
+  const asTone = as.status === 'saved' ? 'var(--ok)' : as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--text-3)';
+  return (
+    <aside className="sidebar" aria-label="Main navigation">
+      <div className="brand">
+        <span className="logo">TS</span><span className="nav-label">TimeStudy</span>
+        <span className="spacer" />
+        <button className="btn sm ghost" id="btn-collapse" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => store.setPrefs({ sidebarCollapsed: !collapsed })}>{collapsed ? '»' : '«'}</button>
+      </div>
+      <nav className="nav">
+        <h4><span>Phase 1 · Capture</span></h4>
+        {item('phase1')}
+        <h4><span>Phase 2 · Analysis</span></h4>
+        {PHASE2.map(item)}
+        <h4><span>Output</span></h4>
+        {item('exports')}
+      </nav>
+      <div className="side-foot">
+        <div className="row">
+          <span className="nav-ico">📁</span>
+          <select className="grow label" id="sel-project" aria-label="Project" value={project.id} onChange={e => void store.openProject(e.target.value)}>
+            {ui.projects.some(p => p.id === project.id) ? null : <option value={project.id}>{project.name}</option>}
+            {ui.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <div className="row label wrap">
+          <button className="btn sm" id="btn-new-project" onClick={() => { const n = prompt('Name of the new study', 'New Study'); if (n !== null) void store.newProject(n); }}>＋ New</button>
+          <button className="btn sm" id="btn-load-demo" onClick={() => void store.loadDemo()}>Demo</button>
+          <button className="btn sm danger" title="Delete this study from the browser" onClick={() => { if (confirm(`Delete study "${project.name}" from this browser? (files in the autosave folder are kept)`)) void store.deleteProject(project.id); }}>🗑</button>
+        </div>
+        <button className="nav-item" id="btn-autosave" title={asLabel} onClick={() => {
+          if (!supportsFolderAutosave()) { store.toast('Folder autosave requires Chrome or Edge — data is kept in browser storage'); return; }
+          if (as.status === 'needs_permission') void store.autosaver.reconnect(); else void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); });
+        }}>
+          <span className="nav-ico"><span className="dot" style={{ background: asTone }} /></span><span className="nav-label small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{asLabel}</span>
+        </button>
+        <div className="row label">
+          <div className="seg" role="group" aria-label="Time unit">
+            {(['sec', 'cmin', 'mmss'] as const).map(u => <button key={u} id={`unit-${u}`} className={project.timeUnit === u ? 'on' : ''} onClick={() => store.setUnit(u)}>{u === 'sec' ? 's' : u === 'cmin' ? 'cmin' : 'mm:ss'}</button>)}
+          </div>
+          <span className="spacer" />
+          <button className="btn sm" id="btn-theme" aria-label="Toggle dark mode" onClick={() => store.setPrefs({ theme: ui.prefs.theme === 'dark' ? 'light' : 'dark' })}>{ui.prefs.theme === 'dark' ? '☀' : '🌙'}</button>
+        </div>
+      </div>
+    </aside>
+  );
+}

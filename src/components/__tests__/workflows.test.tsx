@@ -1,0 +1,240 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { App } from '../../App';
+import { StudyProvider } from '../../state/StudyContext';
+import { StudyStore } from '../../state/StudyStore';
+import { MemoryKV, ProjectStore } from '../../storage/persistence';
+import { buildDemoProject } from '../../data/demoProject';
+import { handleHotkey } from '../phase1/Phase1Workspace';
+
+function mountApp() {
+  const store = new StudyStore(new ProjectStore(new MemoryKV()), buildDemoProject());
+  const utils = render(
+    <StudyProvider store={store}>
+      <App />
+    </StudyProvider>,
+  );
+  return { store, ...utils };
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Phase 1 capture & workspace workflows', () => {
+  it('switches between all 3 layouts and opens the cinema inspector drawer', () => {
+    const { container } = mountApp();
+    const p1 = container.querySelector('#phase1')!;
+    expect(p1.getAttribute('data-layout')).toBe('split_v');
+
+    fireEvent.click(screen.getByText(/Left \/ Right/i));
+    expect(p1.getAttribute('data-layout')).toBe('split_h');
+
+    fireEvent.click(screen.getByText(/Cinema/i));
+    expect(p1.getAttribute('data-layout')).toBe('cinema');
+    expect(container.querySelector('#cinema-drawer')).toBeNull();
+
+    fireEvent.click(container.querySelector('#btn-drawer')!);
+    expect(container.querySelector('#cinema-drawer')).not.toBeNull();
+  });
+
+  it('records an observation with auto-chain, edits it in Inspector, and supports undo/redo', () => {
+    const { store, container } = mountApp();
+    const initialCount = store.state.project.observations.length;
+
+    // Seek to 10s, click first operation lane to start capture
+    act(() => store.media.seek(10));
+    const firstOp = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
+    expect(Object.keys(store.state.ui.openCaptures)).toContain(firstOp.id);
+    expect(container.querySelector('#rec-indicator')).not.toBeNull();
+
+    // Advance virtual playhead to 15.5s and stop capture
+    act(() => store.media.seek(15.5));
+    fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
+    expect(store.state.project.observations.length).toBe(initialCount + 1);
+    // Auto-chain opened the 2nd cyclic op
+    const secondOp = store.state.project.operations[1]!;
+    expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
+
+    // Inspector shows the newly created observation
+    expect(container.querySelector('#obs-inspector')).not.toBeNull();
+    const note = container.querySelector('#obs-note') as HTMLTextAreaElement;
+    fireEvent.change(note, { target: { value: 'Tool misplaced' } });
+    expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('Tool misplaced');
+
+    // Undo restores note / observation count
+    act(() => store.undo());
+    expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('');
+    act(() => store.undo());
+    expect(store.state.project.observations.length).toBe(initialCount);
+    act(() => store.redo());
+    expect(store.state.project.observations.length).toBe(initialCount + 1);
+  });
+
+  it('handles keyboard shortcuts (Space, Arrows, 1-9, M, Esc, Delete, Ctrl+Z/Y)', () => {
+    const { store } = mountApp();
+    const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
+      let res = false;
+      act(() => { res = handleHotkey(store, new KeyboardEvent('keydown', { key: k, ...opts })); });
+      return res;
+    };
+
+    expect(store.media.state.playing).toBe(false);
+    expect(key(' ')).toBe(true);
+    expect(store.media.state.playing).toBe(true);
+    expect(key(' ')).toBe(true);
+    expect(store.media.state.playing).toBe(false);
+
+    act(() => store.media.seek(20));
+    expect(key('ArrowRight', { shiftKey: true })).toBe(true);
+    expect(store.media.state.time).toBeCloseTo(25, 1);
+    expect(key('ArrowLeft', { shiftKey: true })).toBe(true);
+    expect(store.media.state.time).toBeCloseTo(20, 1);
+
+    // Start op #1 with '1', cancel with Escape
+    expect(key('1')).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures).length).toBe(1);
+    expect(key('Escape')).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures).length).toBe(0);
+
+    // Select an observation, tag Muda with M, undo with Ctrl+Z
+    const obsId = store.state.project.observations[0]!.id;
+    act(() => store.setUiFlag({ selectedObsId: obsId }));
+    expect(key('m')).toBe(true);
+    expect(store.state.project.observations[0]!.mudaTagIds).toContain('muda-motion');
+    expect(key('z', { ctrlKey: true })).toBe(true);
+    expect(store.state.project.observations[0]!.mudaTagIds).not.toContain('muda-motion');
+    expect(key('y', { ctrlKey: true })).toBe(true);
+    expect(store.state.project.observations[0]!.mudaTagIds).toContain('muda-motion');
+  });
+
+  it('adds cyclic/off-cycle operations, imports CSV, and edits line setup', () => {
+    const { store, container } = mountApp();
+    const opCount0 = store.state.project.operations.length;
+
+    fireEvent.click(container.querySelector('#tab-operations')!);
+    fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'De-burr edge' } });
+    fireEvent.click(container.querySelector('#btn-add-op')!);
+    expect(store.state.project.operations.length).toBe(opCount0 + 1);
+
+    // Import CSV off-cycle tasks
+    fireEvent.change(container.querySelector('#csv-offcycle')!, {
+      target: { value: 'Change pallet;100;180\nCalibrate gauge;200;90' },
+    });
+    fireEvent.click(container.querySelector('#btn-import-csv')!);
+    expect(store.state.project.operations.length).toBe(opCount0 + 3);
+
+    // Line Setup tab: add operator & station & location
+    fireEvent.click(container.querySelector('#tab-setup')!);
+    const opr0 = store.state.project.operators.length;
+    const st0 = store.state.project.stations.length;
+    fireEvent.change(container.querySelector('#new-operator')!, { target: { value: 'Operator 4' } });
+    fireEvent.click(container.querySelector('#btn-add-operator')!);
+    fireEvent.change(container.querySelector('#new-station')!, { target: { value: 'St 5 · Ship' } });
+    fireEvent.click(container.querySelector('#btn-add-station')!);
+    expect(store.state.project.operators.length).toBe(opr0 + 1);
+    expect(store.state.project.stations.length).toBe(st0 + 1);
+  });
+});
+
+describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
+  it('navigates all 8 views without crashing and toggles theme, unit, sidebar, and A3 mode', () => {
+    const { store, container } = mountApp();
+    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'exports'] as const;
+    for (const v of views) {
+      fireEvent.click(container.querySelector(`#nav-${v}`)!);
+      expect(container.querySelector(`#view-${v}`)).not.toBeNull();
+    }
+
+    // A3 presentation mode
+    fireEvent.click(container.querySelector('#btn-a3')!);
+    expect(store.state.ui.a3).toBe(true);
+
+    // Theme toggle
+    fireEvent.click(container.querySelector('#btn-theme')!);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    // Time unit toggle
+    fireEvent.click(container.querySelector('#unit-cmin')!);
+    expect(store.state.project.timeUnit).toBe('cmin');
+    fireEvent.click(container.querySelector('#unit-mmss')!);
+    expect(store.state.project.timeUnit).toBe('mmss');
+
+    // Sidebar collapse
+    fireEvent.click(container.querySelector('#btn-collapse')!);
+    expect(store.state.ui.prefs.sidebarCollapsed).toBe(true);
+  });
+
+  it('opens PiP from Variations unexplained spikes and tagging a Muda removes the spike', () => {
+    const { container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    const spikesBefore = Number(container.querySelector('#kpi-spikes .v')!.textContent);
+    expect(spikesBefore).toBeGreaterThan(0);
+
+    const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
+    fireEvent.click(watchBtn);
+    expect(container.querySelector('#pip-modal')).not.toBeNull();
+
+    // Tag Motion muda inside PiP
+    const motionChip = within(container.querySelector('#pip-muda')!).getByText('Motion');
+    fireEvent.click(motionChip);
+    const spikesAfter = Number(container.querySelector('#kpi-spikes .v')!.textContent);
+    expect(spikesAfter).toBe(spikesBefore - 1);
+
+    fireEvent.click(container.querySelector('#pip-close')!);
+    expect(container.querySelector('#pip-modal')).toBeNull();
+  });
+
+  it('runs Yamazumi Future State simulation with Water Spider and Eliminate Muda', () => {
+    const { store, container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(screen.getByText('Kaizen Future State'));
+    expect(container.querySelector('#kaizen-panel')).not.toBeNull();
+
+    fireEvent.click(container.querySelector('#btn-water-spider')!);
+    expect(store.state.project.kaizen.virtualBars.length).toBe(1);
+    expect(Object.keys(store.state.project.kaizen.moves).length).toBeGreaterThan(0);
+
+    fireEvent.click(container.querySelector('#chk-eliminate-muda')!);
+    expect(store.state.project.kaizen.eliminateMuda).toBe(true);
+  });
+
+  it('edits Spaghetti layout, Mini-VSM buffers, and Capacity demand', () => {
+    const { store, container } = mountApp();
+
+    // Spaghetti
+    fireEvent.click(container.querySelector('#nav-spaghetti')!);
+    const blocks0 = store.state.project.layout.blocks.length;
+    fireEvent.click(container.querySelector('#btn-edit-layout')!);
+    fireEvent.click(container.querySelector('#btn-add-obstacle')!);
+    expect(store.state.project.layout.blocks.length).toBe(blocks0 + 1);
+
+    // Mini-VSM
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    const bufs0 = store.state.project.buffers.length;
+    fireEvent.click(container.querySelector('#btn-add-buffer')!);
+    expect(store.state.project.buffers.length).toBe(bufs0 + 1);
+
+    // Capacity
+    fireEvent.click(container.querySelector('#nav-capacity')!);
+    fireEvent.click(screen.getByText('Calculate from demand'));
+    expect(store.state.project.takt.mode).toBe('calculated');
+    const demand = container.querySelector('#in-demand') as HTMLInputElement;
+    fireEvent.change(demand, { target: { value: '20000' } });
+    expect(store.state.project.takt.customerDemand).toBe(20000);
+  });
+
+  it('imports valid JSON and gracefully rejects corrupted JSON', async () => {
+    const { store } = mountApp();
+    let ok = true;
+    await act(async () => { ok = await store.importText('{broken json'); });
+    expect(ok).toBe(false);
+    await waitFor(() => expect(store.state.ui.toast).toContain('Import failed'));
+
+    const valid = JSON.stringify(buildDemoProject());
+    await act(async () => { ok = await store.importText(valid); });
+    expect(ok).toBe(true);
+    expect(store.state.project.operations.length).toBeGreaterThan(10);
+  });
+});

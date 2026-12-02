@@ -1,0 +1,246 @@
+import { useState } from 'react';
+import { useStudy } from '../../state/StudyContext';
+import {
+  addOperation, updateOperation, deleteOperation, moveOperationOrder, sortedOps, addOperator, addStation, addLocation, addMudaTag,
+  removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch,
+} from '../../state/actions';
+import { Check, NumField } from '../common';
+import { timecode } from '../../engine/timeFormat';
+import type { BatchMode, Category, FrequencyMode, LocationKind, Operation } from '../../types/domain';
+
+type Tab = 'inspector' | 'operations' | 'setup';
+
+export function SmartInspectorPanel() {
+  const [tab, setTab] = useState<Tab>('inspector');
+  return (
+    <div id="inspector">
+      <div className="tabs" role="tablist">
+        <button role="tab" id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => setTab('inspector')}>Inspector</button>
+        <button role="tab" id="tab-operations" className={tab === 'operations' ? 'on' : ''} onClick={() => setTab('operations')}>Operations</button>
+        <button role="tab" id="tab-setup" className={tab === 'setup' ? 'on' : ''} onClick={() => setTab('setup')}>Line Setup</button>
+      </div>
+      <div style={{ padding: 12 }}>
+        {tab === 'inspector' ? <ObservationInspector /> : tab === 'operations' ? <OperationsTab /> : <LineSetupTab />}
+      </div>
+    </div>
+  );
+}
+
+function ObservationInspector() {
+  const { project, ui, store } = useStudy();
+  const o = project.observations.find(x => x.id === ui.selectedObsId);
+  if (!o) {
+    const n = project.observations.filter(x => x.videoId === ui.activeVideoId).length;
+    return (
+      <div className="col">
+        <p className="muted">Select a bar in the timeline to edit it.</p>
+        <p className="small faint">{n} observation(s) on this video · {project.observations.length} in the study.</p>
+        <h4>Keyboard shortcuts</h4>
+        <table className="t small"><tbody>
+          {[['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['1 – 9', 'Start / stop operation n'], ['M', 'Tag selected bar as Muda (Motion)'], ['Esc', 'Cancel open captures'], ['Delete', 'Delete selected bar'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+        </tbody></table>
+      </div>
+    );
+  }
+  const op = project.operations.find(x => x.id === o.operationId);
+  const dur = o.endSec - o.startSec;
+  return (
+    <div className="col" id="obs-inspector">
+      <div className="row"><h3 className="grow">{op?.name ?? 'Operation'}</h3><span className="mono">{dur.toFixed(2)} s</span></div>
+      <div className="row wrap">
+        <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
+        <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
+        <button className="btn sm" onClick={() => store.media.seek(o.startSec)}>Go to start</button>
+      </div>
+      <div className="row wrap">
+        <button className="btn sm" title="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ← playhead</button>
+        <button className="btn sm" title="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ← playhead</button>
+        <button className="btn sm" title="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}>✂ Split</button>
+      </div>
+      <label className="field">Operation
+        <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
+          {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      <label className="field">Operator
+        <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
+          {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      <label className="field">Station
+        <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
+          <option value="">— none / off-station —</option>
+          {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      <label className="field">Location (rack, tools, supermarket…)
+        <select id="obs-location" value={o.locationId ?? ''} onChange={e => store.editObs(o.id, { locationId: e.target.value || undefined })}>
+          <option value="">— none —</option>
+          {project.locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      <div className="row wrap">
+        <label className="field">Mode
+          <select id="obs-batchmode" value={o.batchMode} onChange={e => store.editObs(o.id, { batchMode: e.target.value as BatchMode, batchSize: e.target.value === 'one_piece' ? 1 : o.batchSize })}>
+            <option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option>
+          </select>
+        </label>
+        <label className="field">Batch size<NumField id="obs-batchsize" int min={1} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
+        <span className="small muted">Unit: {(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
+      </div>
+      <h4>Muda / optimization</h4>
+      <div className="row wrap" id="obs-muda">
+        {project.mudaTags.map(t => (
+          <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
+        ))}
+      </div>
+      <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
+      <div className="row">
+        <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />
+        <span className="spacer" />
+        <button className="btn sm danger" id="btn-delete-obs" onClick={() => store.removeObs(o.id)}>🗑 Delete</button>
+      </div>
+      <p className="small faint">{timecode(o.startSec)} → {timecode(o.endSec)} · cycle #{(o.cycleIndex ?? 0) + 1}</p>
+    </div>
+  );
+}
+
+function OperationsTab() {
+  const { project, store } = useStudy();
+  const [name, setName] = useState('');
+  const [csv, setCsv] = useState('');
+  const [edit, setEdit] = useState<string | null>(null);
+  const ops = sortedOps(project);
+  const add = (scope: Operation['scope']) => {
+    store.commit(p => addOperation(p, { name, scope, category: scope === 'off_cycle' ? 'NNVA' : 'VA', batchMode: scope === 'off_cycle' ? 'periodic' : 'one_piece' }).project);
+    setName('');
+  };
+  return (
+    <div className="col">
+      <div className="row">
+        <input type="text" id="new-op-name" className="grow" placeholder="New operation name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add('cyclic'); }} />
+      </div>
+      <div className="row"><button className="btn primary sm" id="btn-add-op" onClick={() => add('cyclic')}>＋ Cyclic</button><button className="btn sm" id="btn-add-offcycle" onClick={() => add('off_cycle')}>＋ Off-cycle / out-of-process</button></div>
+      <div className="col" style={{ gap: 4 }}>
+        {ops.map((op, i) => (
+          <div key={op.id} className="card" style={{ boxShadow: 'none' }}>
+            <div className="row" style={{ padding: '5px 8px' }}>
+              <span className="badge mono">{i + 1}</span>
+              <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>{op.scope === 'off_cycle' ? 'OFF' : op.category}</span>
+              <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{op.name}</span>
+              <button className="btn sm ghost" aria-label="Move up" onClick={() => store.commit(p => moveOperationOrder(p, op.id, -1))}>↑</button>
+              <button className="btn sm ghost" aria-label="Move down" onClick={() => store.commit(p => moveOperationOrder(p, op.id, 1))}>↓</button>
+              <button className="btn sm" id={`btn-edit-op-${op.id}`} onClick={() => setEdit(edit === op.id ? null : op.id)}>{edit === op.id ? 'Close' : 'Edit'}</button>
+            </div>
+            {edit === op.id ? <OperationEditor op={op} /> : null}
+          </div>
+        ))}
+      </div>
+      <h4>Import off-cycle tasks (CSV)</h4>
+      <textarea rows={3} id="csv-offcycle" placeholder={'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />
+      <button className="btn sm" id="btn-import-csv" onClick={() => {
+        const rows = parseOffCycleCsv(csv);
+        if (!rows.length) { store.toast('No valid row (expected: name;every;duration)'); return; }
+        store.commit(p => rows.reduce((acc, r) => addOperation(acc, { name: r.name, scope: 'off_cycle', category: 'NNVA', batchMode: 'periodic', frequencyConfig: { ...defaultFrequency(), piecesInterval: r.every, manualDurationSec: r.durationSec } }).project, p));
+        store.toast(`${rows.length} off-cycle task(s) imported`); setCsv('');
+      }}>Import</button>
+    </div>
+  );
+}
+
+function OperationEditor({ op }: { op: Operation }) {
+  const { project, store } = useStudy();
+  const up = (patch: Partial<Operation>) => store.commit(p => updateOperation(p, op.id, patch), `op:${op.id}:${Object.keys(patch).join()}`);
+  const f = op.frequencyConfig ?? defaultFrequency();
+  const upF = (patch: Partial<typeof f>) => up({ frequencyConfig: { ...f, ...patch } });
+  return (
+    <div className="col" style={{ padding: 8, borderTop: '1px solid var(--border)' }}>
+      <label className="field">Name<input type="text" value={op.name} onChange={e => up({ name: e.target.value })} /></label>
+      <div className="row wrap">
+        <label className="field">Scope<select value={op.scope} onChange={e => up({ scope: e.target.value as Operation['scope'], frequencyConfig: e.target.value === 'off_cycle' ? f : op.frequencyConfig })}><option value="cyclic">Cyclic (every piece)</option><option value="off_cycle">Off-cycle (periodic)</option></select></label>
+        <label className="field">Category<select value={op.category} onChange={e => up({ category: e.target.value as Category })}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">Muda</option><option value="MACHINE">Machine</option></select></label>
+      </div>
+      <div className="row wrap">
+        <label className="field">Default station<select value={op.defaultStationId ?? ''} onChange={e => up({ defaultStationId: e.target.value || undefined })}><option value="">—</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="field">Default operator<select value={op.defaultOperatorId ?? ''} onChange={e => up({ defaultOperatorId: e.target.value || undefined })}><option value="">—</option>{project.operators.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="field">Default location<select value={op.defaultLocationId ?? ''} onChange={e => up({ defaultLocationId: e.target.value || undefined })}><option value="">—</option>{project.locations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      </div>
+      <div className="row wrap">
+        <label className="field">Batch mode<select value={op.batchMode} onChange={e => up({ batchMode: e.target.value as BatchMode })}><option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option></select></label>
+        <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
+        <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
+      </div>
+      {op.scope === 'off_cycle' ? (
+        <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
+          <label className="field">Frequency<select value={f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
+            <option value="every_x_pieces">Every X pieces</option><option value="per_time_interval">Per time interval</option><option value="per_changeover">Per changeover (every X pieces = lot size)</option></select></label>
+          <div className="row wrap">
+            {f.mode !== 'per_time_interval' ? <NumField label="Every X pieces" min={1} value={f.piecesInterval} onChange={v => upF({ piecesInterval: v })} /> : <NumField label="Interval (s)" min={1} value={f.timeIntervalSec} onChange={v => upF({ timeIntervalSec: v })} />}
+            <label className="field">Manual duration (s)<input type="number" min={0} value={f.manualDurationSec ?? ''} placeholder="from video" onChange={e => upF({ manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
+            <label className="field">Trip origin station<select value={f.originStationId ?? ''} onChange={e => upF({ originStationId: e.target.value || undefined })}><option value="">auto</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          </div>
+        </div>
+      ) : null}
+      <label className="field">Kaizen note<textarea rows={2} value={op.kaizenNote} onChange={e => up({ kaizenNote: e.target.value })} /></label>
+      <div className="row"><span className="spacer" /><button className="btn sm danger" onClick={() => { if (confirm(`Delete "${op.name}" and its observations?`)) store.commit(p => deleteOperation(p, op.id)); }}>Delete operation</button></div>
+    </div>
+  );
+}
+
+function LineSetupTab() {
+  const { project, store } = useStudy();
+  const [n, setN] = useState({ operator: '', station: '', location: '', muda: '' });
+  const [kind, setKind] = useState<LocationKind>('rack');
+  return (
+    <div className="col">
+      <label className="field">Study name<input type="text" id="project-name" value={project.name} onChange={e => store.commit(p => touch({ ...p, name: e.target.value }), 'name')} /></label>
+      <h4>Operators</h4>
+      {project.operators.map(o => (
+        <div key={o.id} className="row">
+          <input type="color" value={o.color} aria-label="Operator color" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, color: e.target.value } : x)) }), `oc:${o.id}`)} />
+          <input type="text" className="grow" value={o.name} onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
+          <select value={o.role} aria-label="Role" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}><option value="line">Line</option><option value="support">Support / Water spider</option></select>
+          <button className="btn sm ghost" disabled={project.operators.length <= 1} title="Remove (observations are reassigned)" onClick={() => store.commit(p => removeOperator(p, o.id))}>✕</button>
+        </div>
+      ))}
+      <div className="row"><input type="text" id="new-operator" className="grow" placeholder="New operator" value={n.operator} onChange={e => setN({ ...n, operator: e.target.value })} /><button className="btn sm" id="btn-add-operator" onClick={() => { store.commit(p => addOperator(p, n.operator).project); setN({ ...n, operator: '' }); }}>＋</button></div>
+
+      <h4>Stations</h4>
+      {project.stations.map(s => (
+        <div key={s.id} className="row">
+          <input type="color" value={s.color} aria-label="Station color" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
+          <input type="text" style={{ width: 60 }} value={s.code} aria-label="Station code" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
+          <input type="text" className="grow" value={s.name} onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
+          <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>
+        </div>
+      ))}
+      <div className="row"><input type="text" id="new-station" className="grow" placeholder="New station" value={n.station} onChange={e => setN({ ...n, station: e.target.value })} /><button className="btn sm" id="btn-add-station" onClick={() => { store.commit(p => addStation(p, n.station).project); setN({ ...n, station: '' }); }}>＋</button></div>
+
+      <h4>Locations (racks, tools, QC, supermarket…)</h4>
+      {project.locations.map(s => (
+        <div key={s.id} className="row">
+          <input type="text" className="grow" value={s.name} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `ln:${s.id}`)} />
+          <label className="check small" title="Outside the process area"><input type="checkbox" checked={s.isOffProcess} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === s.id ? { ...x, isOffProcess: e.target.checked } : x)) }))} />off-process</label>
+          <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeLocation(p, s.id))}>✕</button>
+        </div>
+      ))}
+      <div className="row">
+        <input type="text" id="new-location" className="grow" placeholder="New location" value={n.location} onChange={e => setN({ ...n, location: e.target.value })} />
+        <select value={kind} aria-label="Location kind" onChange={e => setKind(e.target.value as LocationKind)}>{['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'].map(k => <option key={k} value={k}>{k}</option>)}</select>
+        <button className="btn sm" id="btn-add-location" onClick={() => { store.commit(p => addLocation(p, n.location, kind, kind === 'supermarket').project); setN({ ...n, location: '' }); }}>＋</button>
+      </div>
+
+      <h4>Muda tags</h4>
+      <div className="row wrap">{project.mudaTags.map(t => <span key={t.id} className="chip"><span className="dot" style={{ background: t.color }} />{t.name}</span>)}</div>
+      <div className="row"><input type="text" id="new-muda" className="grow" placeholder="Custom muda / optimization tag" value={n.muda} onChange={e => setN({ ...n, muda: e.target.value })} /><button className="btn sm" onClick={() => { store.commit(p => addMudaTag(p, n.muda).project); setN({ ...n, muda: '' }); }}>＋</button></div>
+
+      <h4>Videos</h4>
+      {project.videos.map(v => (
+        <div key={v.id} className="row small">
+          <span className="grow">{v.name} <span className="faint">({timecode(v.durationSec)}){v.isSyntheticDemo ? ' · demo' : ''}</span></span>
+          <button className="btn sm ghost" title="Remove video and its observations" onClick={() => { if (confirm('Remove this video and all its observations?')) store.removeVideo(v.id); }}>✕</button>
+        </div>
+      ))}
+    </div>
+  );
+}

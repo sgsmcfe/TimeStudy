@@ -1,0 +1,66 @@
+import { useMemo, useState } from 'react';
+import { useStudy } from '../../state/StudyContext';
+import { useAnalysis, useFmt } from './shared';
+import { Card, ChartFrame, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
+import { GanttChart, type GLane } from './charts';
+import { observedGantt, standardGantt, type GanttGroup } from '../../engine/gantt';
+
+export function GanttView() {
+  const { project, ui, store } = useStudy();
+  const a = useAnalysis(); const fmt = useFmt();
+  const [group, setGroup] = useState<GanttGroup>('operator');
+  const [swGroup, setSwGroup] = useState<'operator' | 'station'>('operator');
+  const [selectedVideoId, setVideoId] = useState(ui.activeVideoId || project.videos[0]?.id || '');
+  const videoId = project.videos.some(v => v.id === selectedVideoId) ? selectedVideoId : (ui.activeVideoId || project.videos[0]?.id || '');
+  const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
+  const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
+
+  const obsLanes = useMemo(() => observedGantt(project, { videoId, group }), [project, videoId, group]);
+  const sw = useMemo(() => standardGantt(project, swGroup, a), [project, swGroup, a]);
+  const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
+  const from = Math.min(win.from, Math.max(0, maxT - 5)); const to = Math.min(maxT, from + Math.max(5, win.len));
+  const lanesA: GLane[] = obsLanes.map(l => {
+    const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
+    return {
+      key: l.key, label: l.label, rows: l.rows, suffix: `${util.toFixed(0)}% busy`,
+      bars: l.items.map(i => ({ start: i.start, end: i.end, row: i.row, label: opName(i.operationId), dashed: i.machine,
+        color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
+        onClick: () => store.setPip({ videoId, startSec: i.start, endSec: i.end, obsId: i.id }) })),
+    };
+  });
+  const lanesB: GLane[] = sw.lanes.map(l => ({
+    key: l.key, label: l.label, suffix: fmt(l.totalSec + l.offCycleSec),
+    bars: [...l.items.map(i => ({ start: i.start, end: i.end, label: opName(i.operationId), color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine })),
+      ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : [])],
+  }));
+  const swMax = Math.max(sw.taktSec, ...sw.lanes.map(l => l.totalSec + l.offCycleSec), 1) * 1.08;
+  const over = sw.lanes.filter(l => sw.taktSec > 0 && l.totalSec + l.offCycleSec > sw.taktSec).length;
+  return (
+    <div id="view-gantt">
+      {pageTitle('Gantt & Standard Work Combination Table', 'Observed real-time sequence (A) and standard cycle built from LRT (B)')}
+      <div className="kpis">
+        <Kpi label="Takt" value={fmt(sw.taktSec)} />
+        <Kpi label="Longest standard cycle" value={fmt(sw.maxSec)} tone={sw.maxSec > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} />
+        <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
+        <Kpi label="Observed lanes" value={obsLanes.length} />
+      </div>
+      <Card title="A · Observed Gantt (real video time)" actions={<div className="row wrap">
+        <select aria-label="Video" value={videoId} onChange={e => setVideoId(e.target.value)}>{project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+        <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'combined', l: 'Operator@Station' }]} />
+        <NumField label="From (s)" min={0} value={win.from} onChange={v => setWin({ ...win, from: v })} width={70} />
+        <NumField label="Window (s)" min={5} value={win.len} onChange={v => setWin({ ...win, len: v })} width={70} />
+        <button className="btn sm" onClick={() => setWin({ from: 0, len: maxT })}>Full</button>
+      </div>}>
+        <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} /></ChartFrame>
+        <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
+        <p className="small faint">Tip: click a bar to replay the clip and tag a Muda. Moves between stations and hand-offs to other operators are visible as changing lanes.</p>
+      </Card>
+      <div style={{ height: 14 }} />
+      <Card title="B · Standard cycle (SWCT) vs takt" actions={<Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />}>
+        <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
+        <p className="small faint">Machine time starts with the previous manual step and is shown dashed (masked). Off-cycle tasks are amortized per piece.</p>
+      </Card>
+    </div>
+  );
+}

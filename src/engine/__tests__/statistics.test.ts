@@ -1,0 +1,148 @@
+import { describe, it, expect } from 'vitest';
+import { computeLrt, offCycleUnitSec, unitTime, analyze, rawDuration, mean, median, stdDev } from '../statistics';
+import { defaultLrt } from '../../data/defaults';
+import { formatTime, round, secToCmin, cminToSec, safe, timecode } from '../timeFormat';
+import { obs, op, proj } from './helpers';
+
+const cfg = defaultLrt();
+
+describe('timeFormat', () => {
+  it('formats seconds, cmin and mm:ss', () => {
+    expect(formatTime(12.44, 'sec')).toBe('12.4 s');
+    expect(formatTime(60, 'cmin')).toBe('100.0 cmin');
+    expect(formatTime(75.3, 'mmss')).toBe('01:15.3');
+    expect(formatTime(59.97, 'mmss')).toBe('01:00.0');
+    expect(formatTime(-5, 'mmss')).toBe('-00:05.0');
+    expect(formatTime(NaN)).toBe('—');
+    expect(timecode(-10)).toBe('00:00.0');
+  });
+  it('rounds with epsilon compensation and converts cmin', () => {
+    expect(round(1.005, 2)).toBe(1.01);
+    expect(round(NaN)).toBe(0);
+    expect(cminToSec(secToCmin(37))).toBeCloseTo(37, 9);
+    expect(safe(Infinity, 3)).toBe(3);
+  });
+});
+
+describe('unit time & off-cycle amortization', () => {
+  it('divides batch time by N and guards N<1', () => {
+    expect(unitTime(28, 4)).toBe(7);
+    expect(unitTime(10, 0)).toBe(10);
+    expect(unitTime(10, -5)).toBe(10);
+    expect(unitTime(-3, 1)).toBe(0);
+  });
+  it('amortizes every_x_pieces / per_changeover / per_time_interval', () => {
+    expect(offCycleUnitSec(120, { mode: 'every_x_pieces', piecesInterval: 50, timeIntervalSec: 1 }, 25)).toBeCloseTo(2.4);
+    expect(offCycleUnitSec(900, { mode: 'per_changeover', piecesInterval: 200, timeIntervalSec: 1 }, 25)).toBeCloseTo(4.5);
+    // 600 s once per 8h shift at 25 s takt => 600*25/28800
+    expect(offCycleUnitSec(600, { mode: 'per_time_interval', piecesInterval: 1, timeIntervalSec: 28800 }, 25)).toBeCloseTo(0.5208333, 6);
+    expect(offCycleUnitSec(100, { mode: 'every_x_pieces', piecesInterval: 0, timeIntervalSec: 0 }, 25)).toBe(100);
+    expect(offCycleUnitSec(100, { mode: 'per_time_interval', piecesInterval: 1, timeIntervalSec: 0 }, 0)).toBe(0);
+    expect(offCycleUnitSec(50, undefined, 10)).toBe(50);
+  });
+});
+
+describe('LRT', () => {
+  it('returns the smallest repeating value, ignoring an isolated fast outlier', () => {
+    const r = computeLrt([5.0, 10.0, 10.2, 10.4, 12], cfg);
+    expect(r.lrt).toBe(10.0); expect(r.clusterSize).toBe(3); expect(r.lowRepeatability).toBe(false);
+  });
+  it('uses the larger of absolute and percent tolerance', () => {
+    // 5% of 100 = 5 > 0.3
+    expect(computeLrt([100, 104.9, 200], cfg).lrt).toBe(100);
+    expect(computeLrt([100, 105.5, 200], cfg).lowRepeatability).toBe(true);
+    // abs tolerance dominates for small values: 1.0 vs 1.29 (0.3 abs) repeat
+    expect(computeLrt([1.0, 1.29, 5], cfg).lrt).toBe(1.0);
+  });
+  it('is robust to IEEE-754 boundary (0.1 + 0.2 vs 0.3)', () => {
+    const r = computeLrt([10, 10.3], { ...cfg, tolerancePct: 0, toleranceSec: 0.3 });
+    expect(r.lowRepeatability).toBe(false); expect(r.lrt).toBe(10);
+    const r2 = computeLrt([0.1 + 0.2, 0.6], { ...cfg, tolerancePct: 0, toleranceSec: 0.3 });
+    expect(r2.lowRepeatability).toBe(false);
+  });
+  it('falls back: n=0 → 0, n=1 → itself, no cluster → 2nd smallest', () => {
+    expect(computeLrt([], cfg)).toMatchObject({ lrt: 0, n: 0, lowRepeatability: true });
+    expect(computeLrt([7], cfg)).toMatchObject({ lrt: 7, lowRepeatability: true });
+    expect(computeLrt([10, 20, 40], cfg)).toMatchObject({ lrt: 20, lowRepeatability: true });
+  });
+  it('minRepeats=1 yields the minimum; minRepeats=0 is clamped to 1', () => {
+    expect(computeLrt([3, 9], { ...cfg, minRepeats: 1 }).lrt).toBe(3);
+    expect(computeLrt([3, 9], { ...cfg, minRepeats: 0 }).lrt).toBe(3);
+  });
+  it('ignores NaN / Infinity / negatives and handles unsorted input', () => {
+    expect(computeLrt([NaN, Infinity, -1, 9, 8.9], cfg).lrt).toBe(8.9);
+  });
+});
+
+describe('descriptive statistics', () => {
+  it('mean / median / std', () => {
+    expect(mean([])).toBe(0); expect(median([])).toBe(0); expect(stdDev([5])).toBe(0);
+    expect(mean([1, 2, 3, 4])).toBe(2.5); expect(median([4, 1, 3])).toBe(3); expect(median([1, 2, 3, 4])).toBe(2.5);
+    expect(stdDev([2, 4, 4, 4, 5, 5, 7, 9])).toBeCloseTo(2.13809, 4);
+  });
+  it('rawDuration never negative', () => { expect(rawDuration({ startSec: 10, endSec: 4 })).toBe(0); expect(rawDuration({ startSec: NaN, endSec: 4 })).toBe(4); });
+});
+
+describe('analyze: variations ↔ Mudas', () => {
+  const base = () => {
+    const p = proj();
+    p.operators = [{ id: 'o1', name: 'O1', code: '', color: '', role: 'line' }];
+    p.operations = [op('a', 1)];
+    const times = [10, 10.1, 10.2, 14, 16, 10.05];
+    p.observations = times.map((t, i) => obs(`x${i}`, 'a', 'o1', i * 100, i * 100 + t));
+    p.observations[3]!.mudaTagIds = ['muda-motion'];
+    p.observations[4]!.mudaTagIds = ['muda-motion', 'muda-waiting'];
+    return p;
+  };
+  it('computes LRT, stats, excess and flags unexplained spikes', () => {
+    const p = base(); p.observations[4]!.mudaTagIds = [];
+    const a = analyze(p); const s = a.ops['a']!;
+    expect(s.lrt).toBe(10); expect(s.n).toBe(6); expect(s.max).toBe(16); expect(s.maxSpread).toBe(6);
+    expect(a.unexplainedCount).toBe(1); expect(a.unexplainedLostSec).toBeCloseTo(6 + 0.1 + 0.2 + 0.05, 9);
+    expect(s.obs.find(o => o.id === 'x4')!.unexplained).toBe(true);
+    expect(s.obs.find(o => o.id === 'x3')!.unexplained).toBe(false);
+  });
+  it('splits multi-tag loss equally and conserves total lost time', () => {
+    const a = analyze(base());
+    const sum = a.pareto.reduce((s, r) => s + r.lostSec, 0);
+    expect(sum).toBeCloseTo(a.totalLostSec, 9);
+    const motion = a.pareto.find(r => r.key === 'muda-motion')!.lostSec;
+    expect(motion).toBeCloseTo(4 + 3, 9); // full 4 + half of 6
+    expect(a.pareto[a.pareto.length - 1]!.cumPct).toBeCloseTo(100, 9);
+    expect(a.pareto.every((r, i, arr) => i === 0 || arr[i - 1]!.lostSec >= r.lostSec)).toBe(true);
+  });
+  it('excluded observations are ignored; manual LRT override is honoured', () => {
+    const p = base(); p.observations[0]!.excluded = true; p.operations[0]!.manualLrtOverrideSec = 9;
+    const s = analyze(p).ops['a']!;
+    expect(s.n).toBe(5); expect(s.lrt).toBe(9); expect(s.manualOverride).toBe(true); expect(s.lowRepeatability).toBe(false);
+  });
+  it('normalizes batch observations to unit time', () => {
+    const p = proj(); p.operators = [{ id: 'o1', name: '', code: '', color: '', role: 'line' }];
+    p.operations = [op('b', 1, { batchMode: 'batch', defaultBatchSize: 4 })];
+    p.observations = [28, 28.2, 28.1].map((t, i) => obs(`b${i}`, 'b', 'o1', i * 50, i * 50 + t, { batchSize: 4 }));
+    expect(analyze(p).ops['b']!.lrt).toBeCloseTo(7, 9);
+  });
+  it('off-cycle: manual duration wins; otherwise video LRT; then amortized', () => {
+    const p = proj({ takt: { ...proj().takt, taktSeconds: 25 } });
+    p.operators = [{ id: 'o1', name: '', code: '', color: '', role: 'line' }];
+    p.operations = [
+      op('m', 1, { scope: 'off_cycle', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 50, timeIntervalSec: 1, manualDurationSec: 120 } }),
+      op('v', 2, { scope: 'off_cycle', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 1 } }),
+      op('n', 3, { scope: 'off_cycle', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 1 } }),
+    ];
+    p.observations = [obs('v1', 'v', 'o1', 0, 20), obs('v2', 'v', 'o1', 50, 70.1), obs('m1', 'm', 'o1', 100, 110)];
+    const a = analyze(p);
+    expect(a.offCycle['m']).toMatchObject({ source: 'manual', rawSec: 120 }); expect(a.offCycle['m']!.unitSec).toBeCloseTo(2.4);
+    expect(a.offCycle['v']).toMatchObject({ source: 'video', n: 2 }); expect(a.offCycle['v']!.unitSec).toBeCloseTo(2.0, 6);
+    expect(a.offCycle['n']).toMatchObject({ source: 'none', unitSec: 0 });
+    expect(a.ops['m']).toBeUndefined();
+  });
+  it('empty project produces empty analysis without NaN', () => {
+    const a = analyze(proj());
+    expect(a.pareto).toEqual([]); expect(a.totalLostSec).toBe(0); expect(Number.isFinite(a.taktSec)).toBe(true);
+  });
+  it('kaizen action plan includes observation + operation notes sorted by lost time', () => {
+    const p = base(); p.observations[3]!.kaizenNote = 'search wrench'; p.operations[0]!.kaizenNote = 'fix';
+    const k = analyze(p).kaizen; expect(k.length).toBe(2); expect(k[0]!.lostSec).toBeGreaterThanOrEqual(k[1]!.lostSec);
+  });
+});

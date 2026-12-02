@@ -1,0 +1,112 @@
+import * as XLSX from 'xlsx';
+import type { Project } from '../types/domain';
+import { analyze, validObservation, rawDuration, unitTime } from '../engine/statistics';
+import { computeYamazumi } from '../engine/yamazumi';
+import { computeSpaghetti } from '../engine/spaghetti';
+import { computeVsm } from '../engine/vsm';
+import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
+import { round } from '../engine/timeFormat';
+
+export const SHEET_NAMES = [
+  'Summary & KPIs', 'Raw Observations', 'Operation Stats', 'Muda Pareto', 'Yamazumi Data',
+  'Spaghetti & Travel', 'WIP & Mini-VSM', 'Capacity & Shifts', 'Kaizen Action Plan',
+] as const;
+
+type Row = (string | number | boolean)[];
+const sheet = (rows: Row[]) => XLSX.utils.aoa_to_sheet(rows.length ? rows : [['(no data)']]);
+
+export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
+  const a = analyze(project);
+  const takt = computeTakt(project.takt);
+  const yamOp = computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
+  const yamSt = computeYamazumi(project, { view: 'station', metric: 'lrt', includeOffCycle: true }, a);
+  const spag = computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a);
+  const vsm = computeVsm(project, 'takt', a);
+  const cap = computeCapacity(project.takt, yamOp.kpis.bottleneckSec);
+  const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  const opName2 = (id?: string) => (id ? opName(id) : '');
+  const operator = (id?: string) => project.operators.find(o => o.id === id)?.name ?? '';
+  const station = (id?: string) => project.stations.find(s => s.id === id)?.name ?? '';
+  const location = (id?: string) => project.locations.find(s => s.id === id)?.name ?? '';
+  const muda = (ids: string[]) => ids.map(i => project.mudaTags.find(m => m.id === i)?.name ?? i).join(', ');
+  const r = (n: number) => round(n, 2);
+
+  const wb = XLSX.utils.book_new();
+
+  const summary: Row[] = [
+    ['TimeStudy export', project.name], ['Exported at', new Date().toISOString()], [],
+    ['KPI', 'Value'],
+    ['Takt time (s)', r(takt.taktSec)], ['Bottleneck (s)', r(yamOp.kpis.bottleneckSec)],
+    ['Sum of loads (s)', r(yamOp.kpis.sumLoad)], ['Line balance efficiency (%)', r(yamOp.kpis.lbePct)],
+    ['Theoretical headcount', r(yamOp.kpis.headcountRaw)], ['Headcount (rounded up)', yamOp.kpis.headcount],
+    ['VA share (%)', r(yamOp.kpis.vaPct)], ['Off-cycle share (%)', r(yamOp.kpis.offCyclePct)],
+    ['Total lost time vs LRT (s)', r(a.totalLostSec)], ['Unexplained lost time (s)', r(a.unexplainedLostSec)],
+    ['Observations', project.observations.length], ['Operations', project.operations.length],
+    ['Operators', project.operators.length], ['Stations', project.stations.length],
+    ['Walking per piece (m)', r(spag.totalPerPiece)], ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)],
+  ];
+  XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
+
+  const raw: Row[] = [['ID', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle']];
+  for (const o of project.observations) {
+    raw.push([o.id, project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
+      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds), o.kaizenNote, o.excluded, o.cycleIndex ?? '']);
+  }
+  XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
+
+  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT']];
+  for (const op of [...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder)) {
+    const s = a.ops[op.id];
+    if (!s) { stats.push([op.name, op.scope, op.category, 0]); continue; }
+    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride]);
+  }
+  XLSX.utils.book_append_sheet(wb, sheet(stats), SHEET_NAMES[2]);
+
+  const par: Row[] = [['Muda category', 'Lost time (s)', 'Share (%)', 'Cumulative (%)', 'Unexplained']];
+  for (const p of a.pareto) par.push([p.name, r(p.lostSec), r(p.pct), r(p.cumPct), p.unexplained]);
+  XLSX.utils.book_append_sheet(wb, sheet(par), SHEET_NAMES[3]);
+
+  const yam: Row[] = [['View', 'Bar', 'VA (s)', 'NNVA (s)', 'Muda (s)', 'Machine (s)', 'Off-cycle (s)', 'Variation (s)', 'Total (s)', 'Takt (s)', 'Over takt']];
+  for (const [vn, y] of [['Operator', yamOp], ['Station', yamSt]] as const)
+    for (const b of y.bars) yam.push([vn, b.label, r(b.va), r(b.nnva), r(b.muda), r(b.machine), r(b.offCycle), r(b.variation), r(b.total), r(y.kpis.taktSec), b.total > y.kpis.taktSec]);
+  XLSX.utils.book_append_sheet(wb, sheet(yam), SHEET_NAMES[4]);
+
+  const sp: Row[] = [['From', 'To', 'Kind', 'Count', 'Meters / trip', 'Path blocked']];
+  for (const f of spag.flows) sp.push([spag.nodeLabels[f.from] ?? f.from, spag.nodeLabels[f.to] ?? f.to, f.kind, f.count, r(f.meters), f.blocked]);
+  sp.push([], ['Cyclic m/piece', r(spag.cyclicPerPiece)], ['Off-cycle m/piece', r(spag.offCyclePerPiece)], ['Total m/piece', r(spag.totalPerPiece)], ['Total m/shift', r(spag.perShift)]);
+  for (const [k, v] of Object.entries(spag.byOperator)) sp.push([`Operator ${operator(k) || k} (m)`, r(v)]);
+  XLSX.utils.book_append_sheet(wb, sheet(sp), SHEET_NAMES[5]);
+
+  const vs: Row[] = [['Buffer', 'WIP min', 'WIP avg', 'WIP max', 'Capacity', 'Wait (s)', 'Overflow']];
+  for (const b of vsm.buffers) vs.push([b.buffer.name, b.buffer.wipMin, b.buffer.wipAvg, b.buffer.wipMax, b.buffer.maxCapacity, r(b.waitSec), b.overflow]);
+  vs.push([], ['Process time (s)', r(vsm.processSec)], ['VA (s)', r(vsm.vaSec)], ['Wait (s)', r(vsm.waitSec)], ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)], ['Total WIP', r(vsm.totalWip)]);
+  XLSX.utils.book_append_sheet(wb, sheet(vs), SHEET_NAMES[6]);
+
+  const cp: Row[] = [['Net shift (s)', netShiftSec(project.takt)], ['Demand / week', r(cap.demandPerWeek)], ['Cycle used (s)', r(cap.cycleSec)], [],
+    ['Regime', 'Shifts/week', 'Pieces/shift (net)', 'Pieces/week (net)', 'Pieces/year (net)', 'Utilization (%)', 'Status']];
+  for (const x of cap.rows) cp.push([x.regime.label, x.regime.shiftsPerWeek, Math.floor(x.perShiftNet), Math.floor(x.weeklyNet), Math.floor(x.annualNet), r(x.utilizationPct), x.status]);
+  XLSX.utils.book_append_sheet(wb, sheet(cp), SHEET_NAMES[7]);
+
+  const kz: Row[] = [['Operation', 'Note', 'Muda', 'Lost (s)', 'Video', 'At (s)']];
+  for (const k of a.kaizen) kz.push([opName2(k.operationId), k.note, k.mudaNames.join(', '), r(k.lostSec), project.videos.find(v => v.id === k.videoId)?.name ?? '', k.startSec === undefined ? '' : r(k.startSec)]);
+  XLSX.utils.book_append_sheet(wb, sheet(kz), SHEET_NAMES[8]);
+
+  void validObservation;
+  return wb;
+}
+
+export function workbookToBuffer(wb: XLSX.WorkBook): Uint8Array {
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as Uint8Array;
+}
+
+export const safeFileName = (s: string) => (s.trim().replace(/[^a-z0-9._-]+/gi, '_').replace(/^_+|_+$/g, '') || 'study').slice(0, 80);
+
+export function downloadStudyWorkbook(project: Project): void {
+  const buf = workbookToBuffer(buildStudyWorkbook(project));
+  const blob = new Blob([buf as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${safeFileName(project.name)}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
