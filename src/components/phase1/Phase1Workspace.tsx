@@ -3,6 +3,7 @@ import { useStudy } from '../../state/StudyContext';
 import type { StudyStore } from '../../state/StudyStore';
 import { VideoPlayerPanel } from './VideoPlayerPanel';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
+import { QuickCaptureBar } from './QuickCaptureBar';
 import { SmartInspectorPanel } from './SmartInspectorPanel';
 import { Seg } from '../common';
 import type { Prefs } from '../../storage/persistence';
@@ -17,11 +18,17 @@ const isTyping = (t: EventTarget | null) => {
 /** Global Phase 1 hotkeys. Exported for tests. */
 export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   if (isTyping(e.target)) return false;
+  if (store.state.ui.jumpOpen) return false;
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { if (e.shiftKey) store.redo(); else store.undo(); return true; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { store.redo(); return true; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(k)) { store.selectOperatorByIndex(Number(k) - 1); return true; }
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (k === ' ') { store.media.toggle(); return true; }
+  if (k === 'Enter') { store.advanceOperatorStep(); return true; }
+  if (k === 's' || k === 'S') { store.stopActiveOperatorCapture(); return true; }
+  if (k === '/') { store.setUiFlag({ jumpOpen: true }); return true; }
+  if (k === 'o' || k === 'O') { store.cycleOperator(); return true; }
   if (k === 'ArrowLeft') { if (e.shiftKey) store.media.skip(-5); else store.media.step(-1); return true; }
   if (k === 'ArrowRight') { if (e.shiftKey) store.media.skip(5); else store.media.step(1); return true; }
   if (/^[1-9]$/.test(k)) { store.toggleNth(Number(k)); return true; }
@@ -66,6 +73,7 @@ export function Phase1Workspace() {
         <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)">↷ Redo</button>
       </div>
       <ContextBar />
+      <QuickCaptureBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragging.current = false; }}>
         <div style={{ ...videoStyle, display: 'flex', minHeight: 0, minWidth: 0 }}><div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div></div>
         {layout !== 'cinema' ? <div className={`splitter ${layout === 'split_h' ? 'v' : 'h'}`} role="separator" aria-label="Resize panels" onPointerDown={e => { dragging.current = true; (e.currentTarget as Element).setPointerCapture?.(e.pointerId); }} /> : null}

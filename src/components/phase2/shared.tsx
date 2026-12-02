@@ -66,6 +66,25 @@ export function PipVideoModal() {
           <div className="row wrap" id="pip-muda">
             {project.mudaTags.map(m => <button key={m.id} className={`chip ${obs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(obs.id, m.id)}><span className="dot" style={{ background: m.color }} />{m.name}</button>)}
           </div>
+          {obs.mudaTagIds.length ? (
+            <div className="col" style={{ gap: 4 }}>
+              {obs.mudaTagIds.map(mid => {
+                const tag = project.mudaTags.find(x => x.id === mid);
+                const dur = Math.max(0, obs.endSec - obs.startSec);
+                return (
+                  <div key={mid} className="row small">
+                    <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
+                    <span className="grow">{tag?.name ?? mid}</span>
+                    <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 68 }} placeholder="auto"
+                      aria-label={`PiP Muda duration ${tag?.name ?? mid}`}
+                      value={obs.mudaDurations?.[mid] ?? ''}
+                      onChange={e => store.setMudaDuration(obs.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
+                    <span className="muted">s</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
           <input type="text" placeholder="Kaizen note" value={obs.kaizenNote} onChange={e => store.editObs(obs.id, { kaizenNote: e.target.value })} />
         </div>
       ) : null}

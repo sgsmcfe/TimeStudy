@@ -36,7 +36,10 @@ export interface Observation {
   stationId?: string; locationId?: string; operatorId: string;
   startSec: number; endSec: number;
   batchMode: BatchMode; batchSize: number;
-  mudaTagIds: string[]; kaizenNote: string; excluded: boolean; cycleIndex?: number;
+  mudaTagIds: string[];
+  /** Optional real Muda duration (in raw seconds) per tagged mudaId for this observation. */
+  mudaDurations?: Record<string, number>;
+  kaizenNote: string; excluded: boolean; cycleIndex?: number;
 }
 
 export interface WipBuffer {

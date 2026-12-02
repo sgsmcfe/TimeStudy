@@ -145,4 +145,32 @@ describe('analyze: variations ↔ Mudas', () => {
     const p = base(); p.observations[3]!.kaizenNote = 'search wrench'; p.operations[0]!.kaizenNote = 'fix';
     const k = analyze(p).kaizen; expect(k.length).toBe(2); expect(k[0]!.lostSec).toBeGreaterThanOrEqual(k[1]!.lostSec);
   });
+  it('uses explicit real Muda duration for Pareto while keeping LRT raw and remaining delta unexplained', () => {
+    const p = proj(); p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [op('a', 1)];
+    p.observations = [
+      obs('1', 'a', 'o1', 0, 10),
+      obs('2', 'a', 'o1', 10, 20),
+      obs('3', 'a', 'o1', 20, 35, { mudaTagIds: ['muda-motion'], mudaDurations: { 'muda-motion': 3.5 } }),
+    ];
+    const a = analyze(p);
+    expect(a.ops['a']!.lrt).toBeCloseTo(10, 6);
+    expect(a.pareto.find(r => r.key === 'muda-motion')!.lostSec).toBeCloseTo(3.5, 6);
+    expect(a.unexplainedLostSec).toBeCloseTo(1.5, 6);
+    expect(a.pareto.reduce((s, r) => s + r.lostSec, 0)).toBeCloseTo(a.totalLostSec, 6);
+  });
+  it('supports 100% observation duration as explicit Muda (exceeding delta vs LRT) with Pareto conservation', () => {
+    const p = proj(); p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [op('a', 1)];
+    p.observations = [
+      obs('1', 'a', 'o1', 0, 10),
+      obs('2', 'a', 'o1', 10, 20),
+      obs('3', 'a', 'o1', 20, 35, { mudaTagIds: ['muda-defects'], mudaDurations: { 'muda-defects': 15 } }),
+    ];
+    const a = analyze(p);
+    expect(a.ops['a']!.lrt).toBeCloseTo(10, 6);
+    expect(a.pareto.find(r => r.key === 'muda-defects')!.lostSec).toBeCloseTo(15, 6);
+    expect(a.unexplainedLostSec).toBeCloseTo(0, 6);
+    expect(a.totalLostSec).toBeCloseTo(15, 6);
+  });
 });

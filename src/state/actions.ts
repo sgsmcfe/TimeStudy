@@ -9,10 +9,27 @@ export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 export const cyclicOps = (p: Project) => p.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 export const sortedOps = (p: Project) => [...p.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
-export function nextCyclicOp(p: Project, opId: string): { op: Operation; wrapped: boolean } | undefined {
-  const ops = cyclicOps(p);
+/** Cyclic operations assigned to a given operator (falls back to all cyclic ops if none are explicitly assigned). */
+export function cyclicOpsForOperator(p: Project, operatorId?: string): Operation[] {
+  const all = cyclicOps(p);
+  if (!operatorId) return all;
+  const mine = all.filter(o => o.defaultOperatorId === operatorId);
+  return mine.length ? mine : all;
+}
+
+/** All operations (cyclic + off-cycle) belonging to a given operator, or all if none assigned. */
+export function opsForOperator(p: Project, operatorId?: string): Operation[] {
+  const all = sortedOps(p);
+  if (!operatorId) return all;
+  const mine = all.filter(o => o.defaultOperatorId === operatorId);
+  return mine.length ? mine : all;
+}
+
+export function nextCyclicOp(p: Project, opId: string, operatorId?: string): { op: Operation; wrapped: boolean } | undefined {
+  const ops = cyclicOpsForOperator(p, operatorId);
+  if (ops.length === 0) return undefined;
   const i = ops.findIndex(o => o.id === opId);
-  if (i < 0 || ops.length === 0) return undefined;
+  if (i < 0) return { op: ops[0]!, wrapped: false };
   const j = (i + 1) % ops.length;
   return { op: ops[j]!, wrapped: j === 0 };
 }

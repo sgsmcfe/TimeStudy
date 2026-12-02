@@ -136,6 +136,61 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.operators.length).toBe(opr0 + 1);
     expect(store.state.project.stations.length).toBe(st0 + 1);
   });
+
+  it('advances operator steps with Enter, stops with S, switches operators with O/Alt+2, jumps via /, and sets real Muda duration', () => {
+    const { store, container } = mountApp();
+    const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
+      let res = false;
+      act(() => { res = handleHotkey(store, new KeyboardEvent('keydown', { key: k, ...opts })); });
+      return res;
+    };
+
+    // Active operator is op1 (has fetch -> load -> seal)
+    expect(store.state.ui.activeOperatorId).toBe('op1');
+    act(() => store.media.seek(5));
+    expect(key('Enter')).toBe(true);
+    const firstCap = store.getActiveOperatorCapture();
+    expect(firstCap).toBeDefined();
+    expect(store.state.project.operations.find(o => o.id === firstCap!.operationId)?.defaultOperatorId).toBe('op1');
+
+    // Advance with Enter to next op of op1 (stays on op1)
+    act(() => store.media.seek(11));
+    expect(key('Enter')).toBe(true);
+    const secondCap = store.getActiveOperatorCapture();
+    expect(secondCap).toBeDefined();
+    expect(secondCap!.operationId).not.toBe(firstCap!.operationId);
+    expect(secondCap!.operatorId).toBe('op1');
+
+    // Stop without chaining with S
+    act(() => store.media.seek(18));
+    expect(key('s')).toBe(true);
+    expect(store.getActiveOperatorCapture()).toBeUndefined();
+
+    // Tag Motion and set real Muda duration (3.5s) in Inspector
+    const selId = store.state.ui.selectedObsId!;
+    expect(selId).toBeDefined();
+    const motionBtn = within(container.querySelector('#obs-muda')!).getByText('Motion');
+    fireEvent.click(motionBtn);
+    const durInput = container.querySelector('[data-muda-dur="muda-motion"]') as HTMLInputElement;
+    expect(durInput).not.toBeNull();
+    fireEvent.change(durInput, { target: { value: '3.5' } });
+    expect(store.state.project.observations.find(o => o.id === selId)?.mudaDurations?.['muda-motion']).toBe(3.5);
+
+    // Switch operator via Alt+2 and cycle via O
+    expect(key('2', { altKey: true })).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBe('op2');
+    expect(key('o')).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBe('op3');
+
+    // Quick-Jump palette via '/' to jump to any op (e.g., Pack & label)
+    expect(key('/')).toBe(true);
+    expect(container.querySelector('#jump-palette')).not.toBeNull();
+    const search = container.querySelector('#jump-search') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'Pack' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(container.querySelector('#jump-palette')).toBeNull();
+    expect(store.state.ui.openCaptures['pack']).toBeDefined();
+  });
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {

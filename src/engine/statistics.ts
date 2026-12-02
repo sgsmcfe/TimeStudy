@@ -102,14 +102,32 @@ export function analyze(project: Project): Analysis {
     const thr = lrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
     const stats: ObsStat[] = obs.map((o, i) => {
       const u = unitTimes[i]!; const delta = Math.max(0, u - lrt);
-      const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && delta > EPS;
-      if (delta > 0) {
-        totalLost += delta;
-        if (o.mudaTagIds.length === 0) { unexplainedLost += delta; if (unexplained) unexplainedCount++; }
-        else for (const id of o.mudaTagIds) lossByTag.set(id, (lossByTag.get(id) ?? 0) + delta / o.mudaTagIds.length);
+      const batch = Math.max(1, safe(o.batchSize, 1));
+      const raw = rawDuration(o);
+      const explicitTags: { id: string; sec: number }[] = [];
+      const autoTags: string[] = [];
+      for (const id of o.mudaTagIds) {
+        const d = o.mudaDurations?.[id];
+        if (typeof d === 'number' && Number.isFinite(d) && d >= 0) explicitTags.push({ id, sec: Math.min(raw, d) / batch });
+        else autoTags.push(id);
       }
-      if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: delta, videoId: o.videoId, startSec: o.startSec });
-      return { id: o.id, unitSec: u, rawSec: rawDuration(o), delta, unexplained, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
+      const sumExplicit = explicitTags.reduce((s, x) => s + x.sec, 0);
+      for (const x of explicitTags) if (x.sec > 0) lossByTag.set(x.id, (lossByTag.get(x.id) ?? 0) + x.sec);
+      const remainingDelta = Math.max(0, delta - sumExplicit);
+      if (remainingDelta > 0) {
+        if (autoTags.length > 0) {
+          for (const id of autoTags) lossByTag.set(id, (lossByTag.get(id) ?? 0) + remainingDelta / autoTags.length);
+        } else {
+          unexplainedLost += remainingDelta;
+        }
+      }
+      const attributed = sumExplicit + (autoTags.length > 0 ? remainingDelta : 0);
+      totalLost += attributed + (autoTags.length === 0 ? remainingDelta : 0);
+      const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && delta > EPS;
+      if (unexplained) unexplainedCount++;
+      const obsLost = Math.max(delta, sumExplicit);
+      if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
+      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
     });
     const m = mean(unitTimes);
     ops[op.id] = {

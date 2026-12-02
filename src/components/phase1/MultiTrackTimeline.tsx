@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { sortedOps } from '../../state/actions';
+import { opsForOperator, sortedOps } from '../../state/actions';
 import { CAT_COLOR, Check, Seg } from '../common';
 import { timecode } from '../../engine/timeFormat';
 import type { Observation } from '../../types/domain';
@@ -26,8 +26,8 @@ export function ContextBar() {
     <div className="ctx-bar" id="context-bar">
       <div className="row wrap" role="group" aria-label="Active operator">
         <span className="small muted">Operator</span>
-        {project.operators.map(o => (
-          <button key={o.id} className={`chip ${ui.activeOperatorId === o.id ? 'on' : ''}`} id={`chip-operator-${o.id}`} onClick={() => store.setActive({ activeOperatorId: o.id })}>
+        {project.operators.map((o, idx) => (
+          <button key={o.id} className={`chip ${ui.activeOperatorId === o.id ? 'on' : ''}`} id={`chip-operator-${o.id}`} title={`Switch to ${o.name} (Alt+${idx + 1})`} onClick={() => store.setActive({ activeOperatorId: o.id })}>
             <span className="dot" style={{ background: o.color }} />{o.name}
           </button>
         ))}
@@ -66,6 +66,8 @@ export function MultiTrackTimeline() {
   const duration = Math.max(m.duration, video?.durationSec ?? 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
+  const visibleOps = useMemo(() => (ui.filterByOperator ? opsForOperator(project, ui.activeOperatorId) : sortedOps(project)), [project, ui.filterByOperator, ui.activeOperatorId]);
+
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
     const mk = (key: string, label: string, color: string, obs: Observation[], opId?: string): Lane => { const p = packLane(obs); return { key, label, color, opId, obs: p.items, rows: p.rows }; };
@@ -76,12 +78,12 @@ export function MultiTrackTimeline() {
       if (none.length) l.push(mk('__none', 'Off-station / none', 'var(--offcycle)', none));
       return l;
     }
-    return sortedOps(project).map(op => mk(op.id, op.name, CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] ?? '#888', vObs.filter(x => x.operationId === op.id), op.id));
-  }, [project, ui.activeVideoId, ui.groupBy]);
+    return visibleOps.map(op => mk(op.id, op.name, CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] ?? '#888', vObs.filter(x => x.operationId === op.id), op.id));
+  }, [project, ui.activeVideoId, ui.groupBy, visibleOps]);
 
   const opById = useMemo(() => new Map(project.operations.map(o => [o.id, o])), [project.operations]);
   const operatorColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
-  const sortedIndex = useMemo(() => new Map(sortedOps(project).map((o, i) => [o.id, i + 1])), [project]);
+  const sortedIndex = useMemo(() => new Map(visibleOps.map((o, i) => [o.id, i + 1])), [visibleOps]);
 
   const onPointerMove = (e: RPE) => {
     const d = drag.current; if (!d) return;

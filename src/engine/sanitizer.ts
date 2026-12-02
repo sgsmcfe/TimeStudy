@@ -75,11 +75,22 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     if (e < s) { w(`Observation ${o.id}: start/end were inverted; swapped.`); [s, e] = [e, s]; }
     const stationId = optStr(o.stationId); const locationId = optStr(o.locationId); const videoId = str(o.videoId);
     if (videoId && !videoIds.has(videoId)) w(`Observation ${o.id} references a missing video (kept, cannot be replayed).`);
+    const cleanedMuda = cleanMuda(o.mudaTagIds);
+    let mudaDurations: Record<string, number> | undefined;
+    if (isObj(o.mudaDurations)) {
+      const dur = Math.max(0, e - s);
+      for (const [k, v] of Object.entries(o.mudaDurations)) {
+        if (cleanedMuda.includes(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          if (!mudaDurations) mudaDurations = {};
+          mudaDurations[k] = Math.min(dur, v);
+        }
+      }
+    }
     observations.push({
       id: o.id, videoId, operationId, operatorId, startSec: s, endSec: e,
       stationId: stationId && stationIds.has(stationId) ? stationId : undefined, locationId: locationId && locIds.has(locationId) ? locationId : undefined,
       batchMode: oneOf<BatchMode>(o.batchMode, ['one_piece', 'batch', 'periodic'], 'one_piece'), batchSize: Math.max(1, Math.floor(num(o.batchSize, 1))),
-      mudaTagIds: cleanMuda(o.mudaTagIds), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
+      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
     });
   });
 

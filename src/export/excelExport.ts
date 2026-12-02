@@ -28,7 +28,11 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const operator = (id?: string) => project.operators.find(o => o.id === id)?.name ?? '';
   const station = (id?: string) => project.stations.find(s => s.id === id)?.name ?? '';
   const location = (id?: string) => project.locations.find(s => s.id === id)?.name ?? '';
-  const muda = (ids: string[]) => ids.map(i => project.mudaTags.find(m => m.id === i)?.name ?? i).join(', ');
+  const muda = (ids: string[], durs?: Record<string, number>) => ids.map(i => {
+    const name = project.mudaTags.find(m => m.id === i)?.name ?? i;
+    const d = durs?.[i];
+    return typeof d === 'number' && Number.isFinite(d) ? `${name} (${r(d)}s)` : name;
+  }).join(', ');
   const r = (n: number) => round(n, 2);
 
   const wb = XLSX.utils.book_new();
@@ -50,7 +54,7 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const raw: Row[] = [['ID', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle']];
   for (const o of project.observations) {
     raw.push([o.id, project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
-      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds), o.kaizenNote, o.excluded, o.cycleIndex ?? '']);
+      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations), o.kaizenNote, o.excluded, o.cycleIndex ?? '']);
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 

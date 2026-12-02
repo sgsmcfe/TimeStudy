@@ -1,0 +1,117 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMedia, useStudy } from '../../state/StudyContext';
+import { sortedOps } from '../../state/actions';
+import { CAT_COLOR, Check } from '../common';
+
+/**
+ * Rapid capture strip for 20-30+ operations:
+ * - Single-key Enter advances through the active operator's sequence (looping)
+ * - S stops without chaining
+ * - / opens the instant-search Quick-Jump palette for out-of-sequence ops
+ * - Filter toggle narrows the timeline to the active operator's operations
+ */
+export function QuickCaptureBar() {
+  const { project, ui, store } = useStudy();
+  const m = useMedia();
+  const cur = store.getActiveOperatorCapture();
+  const nextOp = store.getNextOpForActiveOperator();
+  const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
+  const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
+  const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
+
+  return (
+    <div className="quick-bar" id="quick-capture-bar">
+      <div className="row" style={{ gap: 6 }}>
+        {cur && curOp ? (
+          <span className="row small" id="active-step-pill" style={{ background: 'rgba(244,63,94,.14)', padding: '3px 9px', borderRadius: 999 }}>
+            <span className="rec-dot" />
+            <b>{curOp.name}</b>
+            <span className="mono">{elapsed.toFixed(1)}s</span>
+          </span>
+        ) : (
+          <span className="small muted" id="active-step-pill">
+            {activeOperator ? `${activeOperator.name}: ready` : 'Ready'}
+          </span>
+        )}
+      </div>
+      <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()} title="Stop current step & start next for active operator (Enter)">
+        {cur ? `⏭ Next: ${nextOp?.name ?? '—'}` : `▶ Start: ${nextOp?.name ?? '—'}`} <span className="kbd">Enter</span>
+      </button>
+      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()} title="Stop current step without chaining (S)">
+        ■ Stop <span className="kbd">S</span>
+      </button>
+      <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} title="Jump to any operation by name or code (/)">
+        🔍 Jump to Op… <span className="kbd">/</span>
+      </button>
+      <span className="spacer" />
+      <Check id="chk-filter-op" checked={ui.filterByOperator} onChange={b => store.setUiFlag({ filterByOperator: b })} label={`Filter timeline (${activeOperator?.code ?? 'op'})`} />
+      {ui.jumpOpen ? <QuickJumpPalette /> : null}
+    </div>
+  );
+}
+
+function QuickJumpPalette() {
+  const { project, ui, store } = useStudy();
+  const [query, setQuery] = useState('');
+  const [idx, setIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  const ops = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const all = sortedOps(project);
+    if (!q) return all;
+    return all.filter(o => {
+      const st = project.stations.find(s => s.id === o.defaultStationId);
+      const opr = project.operators.find(x => x.id === o.defaultOperatorId);
+      return o.name.toLowerCase().includes(q) || o.code.toLowerCase().includes(q)
+        || (st?.name.toLowerCase().includes(q) ?? false) || (st?.code.toLowerCase().includes(q) ?? false)
+        || (opr?.name.toLowerCase().includes(q) ?? false);
+    });
+  }, [project, query]);
+
+  const safeIdx = ops.length ? Math.min(idx, ops.length - 1) : 0;
+  const pick = (opId: string) => {
+    store.toggleCapture(opId);
+    store.setUiFlag({ jumpOpen: false });
+  };
+
+  return (
+    <div className="jump-backdrop" id="jump-palette" role="dialog" aria-label="Jump to operation" onClick={() => store.setUiFlag({ jumpOpen: false })}>
+      <div className="jump-box card" onClick={e => e.stopPropagation()}>
+        <div className="row" style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
+          <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder="Search operation, code, station, or operator…"
+            value={query} onChange={e => { setQuery(e.target.value); setIdx(0); }}
+            onKeyDown={e => {
+              if (e.key === 'Escape') { e.preventDefault(); store.setUiFlag({ jumpOpen: false }); }
+              else if (e.key === 'ArrowDown') { e.preventDefault(); setIdx(i => Math.min(ops.length - 1, i + 1)); }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
+              else if (e.key === 'Enter' && ops[safeIdx]) { e.preventDefault(); pick(ops[safeIdx]!.id); }
+            }} />
+          <button className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
+        </div>
+        <div className="jump-list">
+          {ops.map((op, i) => {
+            const st = project.stations.find(s => s.id === op.defaultStationId);
+            const opr = project.operators.find(x => x.id === op.defaultOperatorId);
+            const rec = !!ui.openCaptures[op.id];
+            return (
+              <button key={op.id} type="button" className={`jump-item ${i === safeIdx ? 'sel' : ''}`} data-jump-op={op.id}
+                onMouseEnter={() => setIdx(i)} onClick={() => pick(op.id)}>
+                <span className="dot" style={{ background: CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] }} />
+                <span className="mono small faint">{op.code}</span>
+                <span className="grow" style={{ textAlign: 'left' }}>{op.name}</span>
+                {rec ? <span className="badge bad">REC</span> : null}
+                {op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}
+                {st ? <span className="badge">{st.code}</span> : null}
+                {opr ? <span className="small muted">{opr.code}</span> : null}
+              </button>
+            );
+          })}
+          {!ops.length ? <div className="empty">No operation matches "{query}".</div> : null}
+        </div>
+      </div>
+    </div>
+  );
+}

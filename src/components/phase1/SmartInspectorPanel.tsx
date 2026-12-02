@@ -37,7 +37,7 @@ function ObservationInspector() {
         <p className="small faint">{n} observation(s) on this video · {project.observations.length} in the study.</p>
         <h4>Keyboard shortcuts</h4>
         <table className="t small"><tbody>
-          {[['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['1 – 9', 'Start / stop operation n'], ['M', 'Tag selected bar as Muda (Motion)'], ['Esc', 'Cancel open captures'], ['Delete', 'Delete selected bar'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+          {[['Enter', 'Next step (active operator)'], ['S', 'Stop current step (no chain)'], ['/', 'Jump to any operation (search)'], ['O / Alt+1–9', 'Switch operator'], ['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['1 – 9', 'Start / stop visible op n'], ['M', 'Tag selected bar as Muda (Motion)'], ['Esc', 'Cancel open captures'], ['Delete', 'Delete selected bar'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
         </tbody></table>
       </div>
     );
@@ -94,6 +94,27 @@ function ObservationInspector() {
           <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
         ))}
       </div>
+      {o.mudaTagIds.length ? (
+        <div className="col" id="obs-muda-durations" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+          <span className="small muted">Real Muda duration (s) — leave blank for auto (Δ vs LRT)</span>
+          {o.mudaTagIds.map(mid => {
+            const tag = project.mudaTags.find(t => t.id === mid);
+            const val = o.mudaDurations?.[mid];
+            return (
+              <div key={mid} className="row small">
+                <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
+                <span className="grow">{tag?.name ?? mid}</span>
+                <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 72 }} placeholder="auto"
+                  aria-label={`Muda duration for ${tag?.name ?? mid}`} data-muda-dur={mid}
+                  value={val ?? ''}
+                  onChange={e => store.setMudaDuration(o.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
+                <span className="muted">s</span>
+                <button type="button" className="btn sm ghost" title="Set to full observation duration" onClick={() => store.setMudaDuration(o.id, mid, +dur.toFixed(2))}>100%</button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
       <div className="row">
         <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />

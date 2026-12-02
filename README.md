@@ -67,10 +67,14 @@ python3 -m http.server 8080 --directory dist
 
 | Shortcut | Action |
 |---|---|
+| `Enter` | Next step for active operator (stops current & starts next, looping) |
+| `S` | Stop current step without chaining |
+| `/` | Open Quick-Jump search palette (ideal for 20–30+ operations) |
+| `O` / `Alt + 1–9` | Switch active operator |
 | `Space` | Play / Pause |
 | `←` / `→` | Previous / Next frame (1/30 s) |
 | `Shift + ←` / `Shift + →` | Skip backward / forward 5 s |
-| `1` – `9` | Start / Stop operation #1–9 |
+| `1` – `9` | Start / Stop visible operation #1–9 |
 | `M` | Toggle Motion Muda tag on selected observation |
 | `Esc` | Cancel all open captures |
 | `Delete` / `Backspace` | Delete selected observation |
