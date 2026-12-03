@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeYamazumi, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
 import { buildDemoProject } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
@@ -89,6 +89,33 @@ describe('Yamazumi', () => {
     const d = buildDemoProject();
     const r = computeYamazumi(d, { view: 'operator', metric: 'lrt', includeOffCycle: true });
     expect(r.kpis.bottleneckKey).toBe('op2'); expect(r.kpis.bottleneckSec).toBeGreaterThan(25);
+  });
+  it('kaizen simulation: % reduction, interactive PDCA (sec & %), and 2-operator split preserve totals and reduce bottleneck', () => {
+    const p = small();
+    // small(): o1 has va (10s) + mud (3s) = 13s; o2 has nn (6s) + off (5s) = 11s
+    p.kaizen = {
+      active: true, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {},
+      reductionPct: { nn: 50 }, // nn: 6s -> 3s
+      pdca: [
+        { id: 'p1', title: 'Shadow board', phase: 'P', owner: 'Alex', dueDate: '2026-12-20', operationIds: ['va'], reductionMode: 'sec', reductionValue: 2, enabled: true, note: '' },
+        { id: 'p2', title: 'Disabled action', phase: 'D', owner: '', dueDate: '', operationIds: ['va'], reductionMode: 'pct', reductionValue: 50, enabled: false, note: '' },
+      ],
+      splits: { va: { targetBar: 'o2', secondPct: 25 } }, // va becomes 8s: 6s on o1 + 2s on o2
+    };
+    const a = analyze(p);
+    const vaPrev = computeOpKaizen(p, p.operations.find(o => o.id === 'va')!, 'lrt', a, true);
+    expect(vaPrev.beforeSec).toBeCloseTo(10, 6);
+    expect(vaPrev.pdcaGainSec).toBeCloseTo(2, 6);
+    expect(vaPrev.afterSec).toBeCloseTo(8, 6);
+    const nnPrev = computeOpKaizen(p, p.operations.find(o => o.id === 'nn')!, 'lrt', a, true);
+    expect(nnPrev.nvaSec).toBeCloseTo(5, 6);
+    expect(nnPrev.afterSec).toBeCloseTo(2.5, 6);
+
+    const fut = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a);
+    const o1 = fut.bars.find(b => b.key === 'o1')!;
+    const o2 = fut.bars.find(b => b.key === 'o2')!;
+    expect(o1.total).toBeCloseTo(6 + 3, 6); // 75% of 8s va + 3s mud = 9s
+    expect(o2.total).toBeCloseTo(2.5 + 5 + 2, 6); // 2.5s nn + 5s off + 25% of 8s va = 9.5s
   });
 });
 

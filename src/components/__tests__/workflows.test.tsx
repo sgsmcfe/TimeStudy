@@ -319,11 +319,12 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(container.querySelector('#pip-modal')).toBeNull();
   });
 
-  it('runs Yamazumi Future State simulation with Water Spider and Eliminate Muda', () => {
+  it('runs Yamazumi Future State simulation with Water Spider, % reduction, 2-operator split, and interactive PDCA', () => {
     const { store, container } = mountApp();
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
     fireEvent.click(screen.getByText('Kaizen Future State'));
     expect(container.querySelector('#kaizen-panel')).not.toBeNull();
+    expect(container.querySelector('#pdca-panel')).not.toBeNull();
 
     fireEvent.click(container.querySelector('#btn-water-spider')!);
     expect(store.state.project.kaizen.virtualBars.length).toBe(1);
@@ -331,6 +332,21 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
 
     fireEvent.click(container.querySelector('#chk-eliminate-muda')!);
     expect(store.state.project.kaizen.eliminateMuda).toBe(true);
+
+    // Per-operation % reduction on "torque"
+    const pctInput = container.querySelector('[data-kaizen-pct="torque"]') as HTMLInputElement;
+    fireEvent.change(pctInput, { target: { value: '20' } });
+    expect(store.state.project.kaizen.reductionPct?.['torque']).toBe(20);
+
+    // Split "torque" between 2 operators and create a PDCA action from it
+    fireEvent.click(container.querySelector('[data-split-op="torque"]')!);
+    expect(store.state.project.kaizen.splits?.['torque']).toBeDefined();
+    fireEvent.click(container.querySelector('[data-split-pdca="torque"]')!);
+    expect((store.state.project.kaizen.pdca ?? []).length).toBe(1);
+
+    // Add a standalone PDCA action
+    fireEvent.click(container.querySelector('#btn-add-pdca')!);
+    expect((store.state.project.kaizen.pdca ?? []).length).toBe(2);
   });
 
   it('edits Spaghetti layout, Mini-VSM buffers, and Capacity demand', () => {

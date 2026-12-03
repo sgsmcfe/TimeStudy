@@ -70,6 +70,26 @@ export interface TaktConfig {
 }
 export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
 
+export type PdcaPhase = 'P' | 'D' | 'C' | 'A';
+export interface PdcaAction {
+  id: string;
+  title: string;
+  phase: PdcaPhase;
+  owner: string;
+  dueDate: string;
+  operationIds: string[];
+  mudaTagId?: string;
+  reductionMode: 'sec' | 'pct';
+  reductionValue: number;
+  enabled: boolean;
+  note: string;
+}
+export interface KaizenSplit {
+  targetBar: string;
+  /** Percentage (1..99) of this operation moved to targetBar. */
+  secondPct: number;
+}
+
 export interface KaizenState {
   active: boolean;
   /** operationId -> new bar key (operatorId or stationId depending on view) */
@@ -78,6 +98,12 @@ export interface KaizenState {
   eliminateMuda: boolean;
   eliminateVariation: boolean;
   targetTimes: Record<string, number>;
+  /** operationId -> percentage reduction (0..100) applied in Future State */
+  reductionPct?: Record<string, number>;
+  /** operationId -> split part moved to a second operator/station bar */
+  splits?: Record<string, KaizenSplit>;
+  /** Interactive PDCA actions linked to operations */
+  pdca?: PdcaAction[];
 }
 
 export interface Project {

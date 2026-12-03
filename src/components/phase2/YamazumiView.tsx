@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR } from '../common';
+import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty } from '../common';
 import { YamazumiChart } from './charts';
-import { computeYamazumi, addWaterSpider, moveOperation, resetKaizen, type YamView, type YamMetric, type YamKpis } from '../../engine/yamazumi';
+import { computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen, type YamView, type YamMetric, type YamKpis } from '../../engine/yamazumi';
 import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { sortedOps } from '../../state/actions';
+import { uid } from '../../data/defaults';
+import type { KaizenState, PdcaAction, PdcaPhase } from '../../types/domain';
+
+const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
 
 export function YamazumiView() {
   const { project, store } = useStudy();
@@ -15,6 +19,8 @@ export function YamazumiView() {
   const [metric, setMetric] = useState<YamMetric>('lrt');
   const [off, setOff] = useState(true);
   const [machine, setMachine] = useState<boolean | undefined>(undefined);
+  const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
+
   const k = project.kaizen;
   const future = k.active;
   const showMachine = machine ?? view === 'station';
@@ -23,12 +29,50 @@ export function YamazumiView() {
   const shown = future ? fut : cur;
   const takt = computeTakt(project.takt);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
-  const setK = (fn: (kz: typeof k) => typeof k) => store.commit(p => ({ ...p, kaizen: fn(p.kaizen) }));
+  const setK = (fn: (kz: KaizenState) => KaizenState) => store.commit(p => ({ ...p, kaizen: fn(p.kaizen) }));
   const barOptions = [...(view === 'operator' ? project.operators.map(o => ({ id: o.id, name: o.name })) : project.stations.map(s => ({ id: s.id, name: s.name }))), ...k.virtualBars];
+  const barName = (id?: string) => barOptions.find(b => b.id === id)?.name ?? (id === '__off_station' ? 'Off-Station' : '—');
+
+  const simOps = useMemo(() => sortedOps(project).filter(o => (off || o.scope === 'cyclic') && (showMachine || o.category !== 'MACHINE' || o.scope === 'off_cycle')), [project, off, showMachine]);
+  const previews = useMemo(() => simOps.map(op => ({ op, p: computeOpKaizen(project, op, metric, a, true) })), [project, simOps, metric, a]);
+  const totals = useMemo(() => previews.reduce((acc, x) => ({
+    before: acc.before + x.p.beforeSec,
+    nva: acc.nva + x.p.nvaSec,
+    after: acc.after + x.p.afterSec,
+    gain: acc.gain + x.p.gainSec,
+    pdca: acc.pdca + x.p.pdcaGainSec,
+  }), { before: 0, nva: 0, after: 0, gain: 0, pdca: 0 }), [previews]);
+
+  const addPdcaAction = (partial: Partial<PdcaAction> = {}) => {
+    const act: PdcaAction = {
+      id: uid('pdca'), title: 'New Kaizen action', phase: 'P', owner: '', dueDate: '',
+      operationIds: [], reductionMode: 'sec', reductionValue: 2, enabled: true, note: '', ...partial,
+    };
+    setK(kz => ({ ...kz, active: true, pdca: [...(kz.pdca ?? []), act] }));
+  };
+  const updatePdca = (id: string, patch: Partial<PdcaAction>) => {
+    setK(kz => ({ ...kz, pdca: (kz.pdca ?? []).map(x => (x.id === id ? { ...x, ...patch } : x)) }));
+  };
+  const deletePdca = (id: string) => {
+    setK(kz => ({ ...kz, pdca: (kz.pdca ?? []).filter(x => x.id !== id) }));
+  };
+  const togglePdcaOp = (actId: string, opId: string) => {
+    setK(kz => ({
+      ...kz,
+      pdca: (kz.pdca ?? []).map(x => {
+        if (x.id !== actId) return x;
+        const has = x.operationIds.includes(opId);
+        return { ...x, operationIds: has ? x.operationIds.filter(i => i !== opId) : [...x.operationIds, opId] };
+      }),
+    }));
+  };
+
+  const pdcaList = k.pdca ?? [];
+  const phaseCounts = PHASES.map(ph => `${ph}:${pdcaList.filter(x => x.phase === ph).length}`).join(' · ');
 
   return (
     <div id="view-yamazumi">
-      {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation')}
+      {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation & interactive PDCA')}
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <Seg label="Yamazumi view" value={view} onChange={setView} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
@@ -56,24 +100,140 @@ export function YamazumiView() {
       {future ? (
         <>
           <div style={{ height: 14 }} />
-          <Card title="Kaizen simulation" id="kaizen-panel" actions={<button className="btn sm danger" onClick={() => setK(() => resetKaizen())}>Reset future state</button>}>
+          <Card title="Kaizen simulation — Before / NVA / After" id="kaizen-panel" actions={<button className="btn sm danger" onClick={() => setK(() => resetKaizen())}>Reset future state</button>}>
             <div className="row wrap" style={{ marginBottom: 10 }}>
               <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}>🕷 Add Water Spider (move all off-cycle tasks)</button>
               <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
               <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label="Eliminate Muda operations" />
               <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label="Eliminate variation (LRT only)" />
             </div>
-            <div className="tablewrap"><table className="t" id="table-kaizen-moves"><thead><tr><th>Operation</th><th>Current</th><th>Future assignment</th><th>Target time (s)</th></tr></thead><tbody>
-              {sortedOps(project).filter(o => off || o.scope === 'cyclic').map(op => {
-                const curKey = view === 'operator' ? primaryOperator(project, op) : (op.scope === 'off_cycle' ? '__off_station' : primaryStation(project, op));
-                const curName = barOptions.find(b => b.id === curKey)?.name ?? (curKey === '__off_station' ? 'Off-Station' : '—');
-                return <tr key={op.id}><td>{op.name} {op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}</td><td>{curName}</td>
-                  <td><select aria-label={`Move ${op.name}`} value={k.moves[op.id] ?? ''} onChange={e => setK(kz => { const moves = { ...kz.moves }; if (e.target.value) moves[op.id] = e.target.value; else delete moves[op.id]; return { ...kz, moves }; })}>
-                    <option value="">(unchanged)</option>{barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td>
-                  <td><input type="number" min={0} style={{ width: 80 }} aria-label={`Target time ${op.name}`} placeholder="—" value={k.targetTimes[op.id] ?? ''} onChange={e => setK(kz => { const t = { ...kz.targetTimes }; const v = Number(e.target.value); if (e.target.value === '' || !Number.isFinite(v) || v < 0) delete t[op.id]; else t[op.id] = v; return { ...kz, targetTimes: t }; })} /></td></tr>;
-              })}
-            </tbody></table></div>
+            <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
+              <thead><tr>
+                <th>Operation</th><th className="num">Before</th><th className="num">NVA</th><th className="num">After</th><th className="num">Δ Gain</th>
+                <th className="num">Reduce (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split between 2 {view === 'operator' ? 'operators' : 'stations'}</th>
+              </tr></thead>
+              <tbody>
+                {previews.map(({ op, p }) => {
+                  const curKey = view === 'operator' ? primaryOperator(project, op) : (op.scope === 'off_cycle' ? '__off_station' : primaryStation(project, op));
+                  const effectiveKey = k.moves[op.id] ?? curKey;
+                  const split = k.splits?.[op.id];
+                  const otherBars = barOptions.filter(b => b.id !== effectiveKey);
+                  return (
+                    <tr key={op.id}>
+                      <td>
+                        <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>{op.scope === 'off_cycle' ? 'OFF' : op.category}</span>{' '}
+                        {op.name}
+                      </td>
+                      <td className="num">{fmt(p.beforeSec)}</td>
+                      <td className="num" style={{ color: p.nvaSec > 0 ? 'var(--warn)' : undefined }}>{fmt(p.nvaSec)}</td>
+                      <td className="num" style={{ fontWeight: 700, color: p.gainSec > 0 ? 'var(--ok)' : undefined }}>{fmt(p.afterSec)}</td>
+                      <td className="num" style={{ color: p.gainSec > 0 ? 'var(--ok)' : 'var(--text-3)' }}>{p.gainSec > 0 ? `-${fmt(p.gainSec)}` : '—'}</td>
+                      <td className="num">
+                        <input type="number" min={0} max={100} style={{ width: 58 }} aria-label={`Reduce % ${op.name}`} data-kaizen-pct={op.id} placeholder="0"
+                          value={k.reductionPct?.[op.id] ?? ''}
+                          onChange={e => setK(kz => {
+                            const r = { ...(kz.reductionPct ?? {}) };
+                            const v = Number(e.target.value);
+                            if (e.target.value === '' || !Number.isFinite(v) || v <= 0) delete r[op.id]; else r[op.id] = Math.min(100, v);
+                            return { ...kz, reductionPct: r };
+                          })} />
+                      </td>
+                      <td className="num">
+                        <input type="number" min={0} style={{ width: 64 }} aria-label={`Target time ${op.name}`} placeholder="—" value={k.targetTimes[op.id] ?? ''}
+                          onChange={e => setK(kz => {
+                            const t = { ...kz.targetTimes }; const v = Number(e.target.value);
+                            if (e.target.value === '' || !Number.isFinite(v) || v < 0) delete t[op.id]; else t[op.id] = v;
+                            return { ...kz, targetTimes: t };
+                          })} />
+                      </td>
+                      <td>
+                        <select aria-label={`Move ${op.name}`} value={k.moves[op.id] ?? ''} onChange={e => setK(kz => { const moves = { ...kz.moves }; if (e.target.value) moves[op.id] = e.target.value; else delete moves[op.id]; return { ...kz, moves }; })}>
+                          <option value="">{barName(curKey)}</option>{barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        {split ? (
+                          <div className="row" style={{ gap: 4 }}>
+                            <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { ...split, targetBar: e.target.value } } }))}>
+                              {otherBars.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                            </select>
+                            <input type="number" min={1} max={99} style={{ width: 48 }} aria-label={`Split % ${op.name}`} value={split.secondPct}
+                              onChange={e => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) } } }))} />
+                            <span className="small muted">%</span>
+                            <button type="button" className="btn sm" data-split-pdca={op.id} title="Create a PDCA action for this split"
+                              onClick={() => addPdcaAction({ title: `Split "${op.name}" (${split.secondPct}% → ${barName(split.targetBar)})`, operationIds: [op.id], reductionMode: 'sec', reductionValue: 0, note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}` })}>+ PDCA</button>
+                            <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setK(kz => { const s = { ...(kz.splits ?? {}) }; delete s[op.id]; return { ...kz, splits: s }; })}>✕</button>
+                          </div>
+                        ) : (
+                          <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
+                            onClick={() => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { targetBar: otherBars[0]!.id, secondPct: 50 } } }))}>✂ Split</button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr style={{ fontWeight: 700, background: 'var(--panel-2)' }}>
+                  <td>Total ({previews.length} ops)</td>
+                  <td className="num">{fmt(totals.before)}</td>
+                  <td className="num" style={{ color: 'var(--warn)' }}>{fmt(totals.nva)}</td>
+                  <td className="num" style={{ color: 'var(--ok)' }}>{fmt(totals.after)}</td>
+                  <td className="num" style={{ color: 'var(--ok)' }}>-{fmt(totals.gain)}</td>
+                  <td colSpan={4} className="small muted">{totals.pdca > 0 ? `incl. -${fmt(totals.pdca)} from simulated PDCA actions` : ''}</td>
+                </tr>
+              </tfoot>
+            </table></div>
             {k.virtualBars.length ? <div className="row wrap" style={{ marginTop: 8 }}>{k.virtualBars.map(v => <span key={v.id} className="chip">{v.name}<button className="btn sm ghost" aria-label={`Remove ${v.name}`} onClick={() => setK(kz => ({ ...kz, virtualBars: kz.virtualBars.filter(x => x.id !== v.id), moves: Object.fromEntries(Object.entries(kz.moves).filter(([, b]) => b !== v.id)) }))}>✕</button></span>)}</div> : null}
+          </Card>
+
+          <div style={{ height: 14 }} />
+          <Card title={`PDCA Action Plan (${pdcaList.length})`} id="pdca-panel" actions={
+            <div className="row">
+              <span className="small muted mono">{phaseCounts}</span>
+              <button className="btn sm primary" id="btn-add-pdca" onClick={() => addPdcaAction()}>＋ Add PDCA Action</button>
+            </div>
+          }>
+            {pdcaList.length ? (
+              <div className="col" style={{ gap: 8 }}>
+                {pdcaList.map(act => (
+                  <div key={act.id} className="card" style={{ boxShadow: 'none', padding: 10 }} data-pdca-id={act.id}>
+                    <div className="row wrap">
+                      <Check checked={act.enabled} onChange={b => updatePdca(act.id, { enabled: b })} label={<span className="small">Sim</span>} />
+                      <Seg<PdcaPhase> label="PDCA phase" value={act.phase} onChange={ph => updatePdca(act.id, { phase: ph })} options={PHASES.map(ph => ({ v: ph, l: ph }))} />
+                      <input type="text" className="grow" aria-label="PDCA title" value={act.title} onChange={e => updatePdca(act.id, { title: e.target.value })} placeholder="Action title…" />
+                      <input type="text" style={{ width: 110 }} aria-label="Owner" value={act.owner} onChange={e => updatePdca(act.id, { owner: e.target.value })} placeholder="Owner" />
+                      <input type="text" style={{ width: 100 }} aria-label="Due date" value={act.dueDate} onChange={e => updatePdca(act.id, { dueDate: e.target.value })} placeholder="YYYY-MM-DD" />
+                      <select aria-label="Target Muda" value={act.mudaTagId ?? ''} onChange={e => updatePdca(act.id, { mudaTagId: e.target.value || undefined })}>
+                        <option value="">— Muda —</option>
+                        {project.mudaTags.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                      <input type="number" min={0} step="0.5" style={{ width: 64 }} aria-label="PDCA reduction value" data-pdca-val={act.id}
+                        value={act.reductionValue} onChange={e => updatePdca(act.id, { reductionValue: Math.max(0, Number(e.target.value) || 0) })} />
+                      <select aria-label="Reduction unit" value={act.reductionMode} onChange={e => updatePdca(act.id, { reductionMode: e.target.value as 'sec' | 'pct' })}>
+                        <option value="sec">s</option><option value="pct">%</option>
+                      </select>
+                      <button type="button" className="btn sm" onClick={() => setExpandedPdcaOps(expandedPdcaOps === act.id ? null : act.id)}>
+                        Ops ({act.operationIds.length})
+                      </button>
+                      <button type="button" className="btn sm ghost" aria-label="Delete PDCA action" onClick={() => deletePdca(act.id)}>✕</button>
+                    </div>
+                    {expandedPdcaOps === act.id ? (
+                      <div className="row wrap" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                        <span className="small muted">Linked operations:</span>
+                        {simOps.map(op => (
+                          <button key={op.id} type="button" className={`chip ${act.operationIds.includes(op.id) ? 'on' : ''}`} data-pdca-op={`${act.id}:${op.id}`} onClick={() => togglePdcaOp(act.id, op.id)}>
+                            {op.name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : act.operationIds.length ? (
+                      <div className="small faint" style={{ marginTop: 4 }}>Linked to: {act.operationIds.map(opName).join(', ')}</div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : <Empty>No PDCA actions yet — click <b>＋ Add PDCA Action</b> (or <b>+ PDCA</b> on a split) to link improvements to operations and simulate their gain live.</Empty>}
           </Card>
         </>
       ) : null}

@@ -125,7 +125,37 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   if (isObj(kr.moves)) for (const [k, v] of Object.entries(kr.moves)) if (operationIds.has(k) && typeof v === 'string') moves[k] = v;
   const targetTimes: Record<string, number> = {};
   if (isObj(kr.targetTimes)) for (const [k, v] of Object.entries(kr.targetTimes)) if (operationIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) targetTimes[k] = v;
-  const kaizen = { ...dk, active: kr.active === true, moves, targetTimes, virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id), eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true };
+  const reductionPct: Record<string, number> = {};
+  if (isObj(kr.reductionPct)) for (const [k, v] of Object.entries(kr.reductionPct)) if (operationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) reductionPct[k] = clamp(v, 0, 100);
+  const splits: Record<string, { targetBar: string; secondPct: number }> = {};
+  if (isObj(kr.splits)) {
+    for (const [k, v] of Object.entries(kr.splits)) {
+      if (operationIds.has(k) && isObj(v) && typeof v.targetBar === 'string' && v.targetBar) {
+        splits[k] = { targetBar: v.targetBar, secondPct: clamp(num(v.secondPct, 50), 1, 99) };
+      }
+    }
+  }
+  const pdca = dedupe(arr(kr.pdca).map(a => ({
+    id: str(a.id),
+    title: str(a.title, 'Kaizen action'),
+    phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
+    owner: str(a.owner),
+    dueDate: str(a.dueDate),
+    operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
+    mudaTagId: optStr(a.mudaTagId) && mudaIds.has(String(a.mudaTagId)) ? String(a.mudaTagId) : undefined,
+    reductionMode: oneOf(a.reductionMode, ['sec', 'pct'] as const, 'sec'),
+    reductionValue: Math.max(0, num(a.reductionValue, 0)),
+    enabled: a.enabled !== false,
+    note: str(a.note),
+  })), 'pdca');
+  const kaizen = {
+    ...dk, active: kr.active === true, moves, targetTimes,
+    ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
+    ...(Object.keys(splits).length ? { splits } : {}),
+    ...(pdca.length ? { pdca } : {}),
+    virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
+    eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
+  };
 
   const project: Project = {
     id: str(raw.id) || `prj-${Date.now().toString(36)}`, name: str(raw.name, 'Imported Study'), description: str(raw.description), schemaVersion: SCHEMA_VERSION,

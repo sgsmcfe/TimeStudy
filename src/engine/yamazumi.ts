@@ -1,7 +1,7 @@
-import type { Category, KaizenState, Project } from '../types/domain';
+import type { Category, KaizenState, Operation, Project } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
 import { computeTakt } from './capacity';
-import { EPS } from './timeFormat';
+import { clamp, EPS } from './timeFormat';
 
 export type YamView = 'operator' | 'station';
 export type YamMetric = 'lrt' | 'lrt_var' | 'mean' | 'max';
@@ -23,8 +23,96 @@ export interface YamKpis {
 }
 export interface YamResult { bars: YamBar[]; kpis: YamKpis; }
 
+export interface OpKaizenPreview {
+  beforeBase: number; beforeVariation: number; beforeSec: number;
+  /** Non-value-added portion of this operation (for VA ops = variation/excess vs LRT; for NNVA/MUDA/Off-cycle = full time). */
+  nvaSec: number;
+  pdcaGainSec: number;
+  afterBase: number; afterVariation: number; afterSec: number;
+  gainSec: number;
+}
+
 const emptyBar = (key: string, label: string, kind: YamBar['kind']): YamBar =>
   ({ key, label, kind, segments: [], va: 0, nnva: 0, muda: 0, machine: 0, offCycle: 0, variation: 0, total: 0, manual: 0 });
+
+/** Compute Before / NVA / PDCA gain / After times for a single operation under the given Yamazumi metric & Kaizen state. */
+export function computeOpKaizen(project: Project, op: Operation, metric: YamMetric, analysis: Analysis, applyKaizen: boolean): OpKaizenPreview {
+  const isOff = op.scope === 'off_cycle';
+  let beforeBase = 0; let beforeVariation = 0;
+  if (isOff) beforeBase = analysis.offCycle[op.id]?.unitSec ?? 0;
+  else {
+    const s = analysis.ops[op.id];
+    if (s) {
+      switch (metric) {
+        case 'lrt': beforeBase = s.lrt; break;
+        case 'lrt_var': beforeBase = s.lrt; beforeVariation = s.meanExcess; break;
+        case 'mean': beforeBase = s.mean; break;
+        case 'max': beforeBase = s.max; break;
+      }
+    }
+  }
+  beforeBase = Math.max(0, beforeBase);
+  beforeVariation = Math.max(0, beforeVariation);
+  const beforeSec = beforeBase + beforeVariation;
+  const meanExcess = isOff ? 0 : (analysis.ops[op.id]?.meanExcess ?? 0);
+  const nvaSec = isOff ? beforeSec : op.category === 'VA' ? Math.max(beforeVariation, meanExcess) : op.category === 'MACHINE' ? 0 : beforeSec;
+
+  if (!applyKaizen) {
+    return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec: 0, afterBase: beforeBase, afterVariation: beforeVariation, afterSec: beforeSec, gainSec: 0 };
+  }
+
+  const k = project.kaizen;
+  if (k.eliminateMuda && op.category === 'MUDA' && !isOff) {
+    return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec: 0, afterBase: 0, afterVariation: 0, afterSec: 0, gainSec: beforeSec };
+  }
+
+  // Sum enabled PDCA actions linked to this operation
+  let pdcaGainSec = 0;
+  for (const act of k.pdca ?? []) {
+    if (!act.enabled || !act.operationIds.includes(op.id)) continue;
+    const v = Number.isFinite(act.reductionValue) && act.reductionValue > 0 ? act.reductionValue : 0;
+    if (act.reductionMode === 'sec') pdcaGainSec += v;
+    else pdcaGainSec += beforeBase * (clamp(v, 0, 100) / 100);
+  }
+  pdcaGainSec = Math.min(beforeBase, pdcaGainSec);
+
+  let afterBase = Math.max(0, beforeBase - pdcaGainSec);
+  let afterVariation = beforeVariation;
+
+  const pct = k.reductionPct?.[op.id];
+  if (typeof pct === 'number' && Number.isFinite(pct) && pct > 0) {
+    afterBase = Math.max(0, afterBase * (1 - clamp(pct, 0, 100) / 100));
+  }
+
+  const target = k.targetTimes[op.id];
+  if (target !== undefined && Number.isFinite(target) && target >= 0) {
+    afterBase = target;
+    afterVariation = 0;
+  } else if (k.eliminateVariation && !isOff) {
+    const s = analysis.ops[op.id];
+    const lrtBase = s?.lrt ?? beforeBase;
+    if (metric === 'mean' || metric === 'max') {
+      // Drop variation above LRT before applying PDCA / pct
+      let b = Math.max(0, lrtBase - Math.min(lrtBase, pdcaGainSec));
+      if (typeof pct === 'number' && Number.isFinite(pct) && pct > 0) b = Math.max(0, b * (1 - clamp(pct, 0, 100) / 100));
+      afterBase = b;
+    }
+    afterVariation = 0;
+  }
+
+  const afterSec = afterBase + afterVariation;
+  return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec, afterBase, afterVariation, afterSec, gainSec: Math.max(0, beforeSec - afterSec) };
+}
+
+function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: number, variation: number) {
+  bar.segments.push({ operationId: opId, category: cat, sec: base });
+  if (cat === 'VA') bar.va += base;
+  else if (cat === 'NNVA') bar.nnva += base;
+  else if (cat === 'MUDA') bar.muda += base;
+  else if (cat === 'MACHINE') bar.machine += base;
+  else bar.offCycle += base;
+  bar.variation += variation;
+}
 
 export function computeYamazumi(project: Project, opts: YamOptions, analysis: Analysis = analyze(project)): YamResult {
   const k: KaizenState | undefined = opts.future ? project.kaizen : undefined;
@@ -41,6 +129,8 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const labelFor = (key: string) =>
     key === OFF_STATION ? 'Off-Station / Line Support' : key === UNASSIGNED ? 'Unassigned'
       : opts.view === 'operator' ? project.operators.find(o => o.id === key)?.name ?? key : project.stations.find(s => s.id === key)?.name ?? key;
+  const kindFor = (key: string): YamBar['kind'] =>
+    key === OFF_STATION ? 'support' : (k?.virtualBars.some(v => v.id === key) ? 'virtual' : 'normal');
 
   const sorted = [...project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   for (const op of sorted) {
@@ -53,30 +143,20 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     if (isOff && opts.view === 'station') key = OFF_STATION;
     key = key && key.length ? key : UNASSIGNED;
     const moved = k?.moves[op.id]; if (moved) key = moved;
-    const bar = ensure(key, labelFor(key), key === OFF_STATION ? 'support' : (k?.virtualBars.some(v => v.id === key) ? 'virtual' : 'normal'));
+    const bar = ensure(key, labelFor(key), kindFor(key));
 
-    let base = 0; let variation = 0;
-    if (isOff) base = analysis.offCycle[op.id]?.unitSec ?? 0;
-    else {
-      const s = analysis.ops[op.id];
-      if (s) {
-        switch (opts.metric) {
-          case 'lrt': base = s.lrt; break;
-          case 'lrt_var': base = s.lrt; variation = s.meanExcess; break;
-          case 'mean': base = s.mean; break;
-          case 'max': base = s.max; break;
-        }
-      }
-      const target = k?.targetTimes[op.id];
-      if (target !== undefined && Number.isFinite(target) && target >= 0) { base = target; variation = 0; }
-      else if (k?.eliminateVariation) { base = s?.lrt ?? base; variation = 0; }
-    }
-    base = Math.max(0, base); variation = Math.max(0, variation);
+    const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
-    bar.segments.push({ operationId: op.id, category: cat, sec: base });
-    if (cat === 'VA') bar.va += base; else if (cat === 'NNVA') bar.nnva += base; else if (cat === 'MUDA') bar.muda += base;
-    else if (cat === 'MACHINE') bar.machine += base; else bar.offCycle += base;
-    bar.variation += variation;
+    const split = k?.splits?.[op.id];
+    if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
+      const f2 = clamp(split.secondPct, 1, 99) / 100;
+      const f1 = 1 - f2;
+      addToBar(bar, op.id, cat, prev.afterBase * f1, prev.afterVariation * f1);
+      const bar2 = ensure(split.targetBar, labelFor(split.targetBar), kindFor(split.targetBar));
+      addToBar(bar2, op.id, cat, prev.afterBase * f2, prev.afterVariation * f2);
+    } else {
+      addToBar(bar, op.id, cat, prev.afterBase, prev.afterVariation);
+    }
   }
 
   for (const b of bars.values()) {
@@ -120,5 +200,5 @@ export function moveOperation(k: KaizenState, operationId: string, barKey: strin
   return { ...k, active: true, moves: { ...k.moves, [operationId]: barKey } };
 }
 export function resetKaizen(): KaizenState {
-  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {} };
+  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, splits: {}, pdca: [] };
 }

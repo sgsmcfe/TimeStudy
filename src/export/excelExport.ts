@@ -91,7 +91,22 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   for (const x of cap.rows) cp.push([x.regime.label, x.regime.shiftsPerWeek, Math.floor(x.perShiftNet), Math.floor(x.weeklyNet), Math.floor(x.annualNet), r(x.utilizationPct), x.status]);
   XLSX.utils.book_append_sheet(wb, sheet(cp), SHEET_NAMES[7]);
 
-  const kz: Row[] = [['Operation', 'Note', 'Muda', 'Lost (s)', 'Video', 'At (s)']];
+  const kz: Row[] = [];
+  const pdca = project.kaizen.pdca ?? [];
+  if (pdca.length) {
+    kz.push(['PDCA Action Plan'], ['Phase', 'Title', 'Owner', 'Due date', 'Operations', 'Target Muda', 'Est. gain', 'Simulated', 'Note']);
+    for (const act of pdca) {
+      kz.push([
+        act.phase, act.title, act.owner, act.dueDate,
+        act.operationIds.map(opName).join(', '),
+        act.mudaTagId ? (project.mudaTags.find(m => m.id === act.mudaTagId)?.name ?? act.mudaTagId) : '',
+        act.reductionMode === 'pct' ? `-${r(act.reductionValue)}%` : `-${r(act.reductionValue)}s`,
+        act.enabled, act.note,
+      ]);
+    }
+    kz.push([]);
+  }
+  kz.push(['Operation', 'Note', 'Muda', 'Lost (s)', 'Video', 'At (s)']);
   for (const k of a.kaizen) kz.push([opName2(k.operationId), k.note, k.mudaNames.join(', '), r(k.lostSec), project.videos.find(v => v.id === k.videoId)?.name ?? '', k.startSec === undefined ? '' : r(k.startSec)]);
   XLSX.utils.book_append_sheet(wb, sheet(kz), SHEET_NAMES[8]);
 
