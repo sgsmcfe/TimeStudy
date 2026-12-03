@@ -90,6 +90,18 @@ export interface KaizenSplit {
   secondPct: number;
 }
 
+export interface StaffingScenario {
+  id: string;
+  name: string;
+  operatorCount: number;
+  /** Target takt time (s) for this flexible staffing scenario. */
+  taktSeconds: number;
+  /** operationId -> scenario bar key ('sc-op-1', 'sc-op-2', ...) */
+  moves: Record<string, string>;
+  /** Optional operation splits within this scenario */
+  splits?: Record<string, KaizenSplit>;
+}
+
 export interface KaizenState {
   active: boolean;
   /** operationId -> new bar key (operatorId or stationId depending on view) */
@@ -104,6 +116,9 @@ export interface KaizenState {
   splits?: Record<string, KaizenSplit>;
   /** Interactive PDCA actions linked to operations */
   pdca?: PdcaAction[];
+  /** Flexible staffing scenarios (Shojinka: 1, 2, 3... N operators) */
+  scenarios?: StaffingScenario[];
+  activeScenarioId?: string;
 }
 
 export interface Project {

@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Project } from '../types/domain';
 import { analyze, validObservation, rawDuration, unitTime } from '../engine/statistics';
-import { computeYamazumi } from '../engine/yamazumi';
+import { computeYamazumi, evaluateScenario } from '../engine/yamazumi';
 import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
 import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
@@ -89,6 +89,13 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const cp: Row[] = [['Net shift (s)', netShiftSec(project.takt)], ['Demand / week', r(cap.demandPerWeek)], ['Cycle used (s)', r(cap.cycleSec)], [],
     ['Regime', 'Shifts/week', 'Pieces/shift (net)', 'Pieces/week (net)', 'Pieces/year (net)', 'Utilization (%)', 'Status']];
   for (const x of cap.rows) cp.push([x.regime.label, x.regime.shiftsPerWeek, Math.floor(x.perShiftNet), Math.floor(x.weeklyNet), Math.floor(x.annualNet), r(x.utilizationPct), x.status]);
+  if (project.kaizen.scenarios?.length) {
+    cp.push([], ['Flexible Staffing Scenarios (Shojinka)'], ['Scenario', 'Operators', 'Target Takt (s)', 'Bottleneck (s)', 'LBE (%)', 'Pcs/hour (net)', 'Pcs/shift (net)', 'Pcs/week (net)', 'Over Takt']);
+    for (const sc of project.kaizen.scenarios) {
+      const ev = evaluateScenario(project, sc, { metric: 'lrt', includeOffCycle: true }, a);
+      cp.push([sc.name, sc.operatorCount, r(sc.taktSeconds), r(ev.yam.kpis.bottleneckSec), r(ev.yam.kpis.lbePct), Math.floor(ev.perHourNet), Math.floor(ev.perShiftNet), Math.floor(ev.weeklyNet), ev.overTakt]);
+    }
+  }
   XLSX.utils.book_append_sheet(wb, sheet(cp), SHEET_NAMES[7]);
 
   const kz: Row[] = [];

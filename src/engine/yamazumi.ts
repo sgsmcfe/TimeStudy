@@ -1,16 +1,19 @@
-import type { Category, KaizenState, Operation, Project } from '../types/domain';
+import type { Category, KaizenState, Operation, Project, StaffingScenario } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
-import { computeTakt } from './capacity';
+import { computeCapacity, computeTakt } from './capacity';
 import { clamp, EPS } from './timeFormat';
 
 export type YamView = 'operator' | 'station';
 export type YamMetric = 'lrt' | 'lrt_var' | 'mean' | 'max';
 export const OFF_STATION = '__off_station';
 export const UNASSIGNED = '__unassigned';
+export const scenarioBarKey = (index1Based: number) => `sc-op-${index1Based}`;
 
 export interface YamOptions {
   view: YamView; metric: YamMetric; includeOffCycle: boolean; showMachine?: boolean;
   /** apply project.kaizen (Future State) */ future?: boolean;
+  /** optional flexible staffing scenario overriding bar count, moves, splits, and takt */
+  scenario?: StaffingScenario;
 }
 export interface YamSegment { operationId: string; category: Category | 'OFFCYCLE'; sec: number; }
 export interface YamBar {
@@ -115,23 +118,34 @@ function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: 
 }
 
 export function computeYamazumi(project: Project, opts: YamOptions, analysis: Analysis = analyze(project)): YamResult {
-  const k: KaizenState | undefined = opts.future ? project.kaizen : undefined;
+  const sc = opts.scenario;
+  const k: KaizenState | undefined = (opts.future || sc) ? project.kaizen : undefined;
   const showMachine = opts.showMachine ?? opts.view === 'station';
   const bars = new Map<string, YamBar>();
   const order: string[] = [];
   const ensure = (key: string, label: string, kind: YamBar['kind'] = 'normal') => {
     if (!bars.has(key)) { bars.set(key, emptyBar(key, label, kind)); order.push(key); } return bars.get(key)!;
   };
-  if (opts.view === 'operator') project.operators.forEach(o => ensure(o.id, o.name));
-  else [...project.stations].sort((a, b) => a.order - b.order).forEach(s => ensure(s.id, s.name));
-  k?.virtualBars.forEach(v => ensure(v.id, v.name, 'virtual'));
+  if (sc) {
+    const cnt = Math.max(1, Math.floor(sc.operatorCount));
+    for (let i = 1; i <= cnt; i++) ensure(scenarioBarKey(i), `Operator ${i}`, 'normal');
+  } else if (opts.view === 'operator') {
+    project.operators.forEach(o => ensure(o.id, o.name));
+  } else {
+    [...project.stations].sort((a, b) => a.order - b.order).forEach(s => ensure(s.id, s.name));
+  }
+  if (!sc) k?.virtualBars.forEach(v => ensure(v.id, v.name, 'virtual'));
 
-  const labelFor = (key: string) =>
-    key === OFF_STATION ? 'Off-Station / Line Support' : key === UNASSIGNED ? 'Unassigned'
+  const labelFor = (key: string) => {
+    if (sc && key.startsWith('sc-op-')) return `Operator ${key.slice(6)}`;
+    return key === OFF_STATION ? 'Off-Station / Line Support' : key === UNASSIGNED ? 'Unassigned'
       : opts.view === 'operator' ? project.operators.find(o => o.id === key)?.name ?? key : project.stations.find(s => s.id === key)?.name ?? key;
+  };
   const kindFor = (key: string): YamBar['kind'] =>
-    key === OFF_STATION ? 'support' : (k?.virtualBars.some(v => v.id === key) ? 'virtual' : 'normal');
+    key === OFF_STATION ? 'support' : (!sc && k?.virtualBars.some(v => v.id === key) ? 'virtual' : 'normal');
 
+  const movesMap = sc ? sc.moves : k?.moves;
+  const splitsMap = sc ? sc.splits : k?.splits;
   const sorted = [...project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   for (const op of sorted) {
     const isOff = op.scope === 'off_cycle';
@@ -139,15 +153,20 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     if (!isOff && op.category === 'MACHINE' && !showMachine) continue;
     if (k?.eliminateMuda && op.category === 'MUDA' && !isOff) continue;
 
-    let key = opts.view === 'operator' ? primaryOperator(project, op) : primaryStation(project, op);
-    if (isOff && opts.view === 'station') key = OFF_STATION;
-    key = key && key.length ? key : UNASSIGNED;
-    const moved = k?.moves[op.id]; if (moved) key = moved;
+    let key: string | undefined;
+    if (sc) {
+      key = movesMap?.[op.id] || scenarioBarKey(1);
+    } else {
+      key = opts.view === 'operator' ? primaryOperator(project, op) : primaryStation(project, op);
+      if (isOff && opts.view === 'station') key = OFF_STATION;
+      key = key && key.length ? key : UNASSIGNED;
+      const moved = movesMap?.[op.id]; if (moved) key = moved;
+    }
     const bar = ensure(key, labelFor(key), kindFor(key));
 
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
-    const split = k?.splits?.[op.id];
+    const split = splitsMap?.[op.id];
     if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
       const f2 = clamp(split.secondPct, 1, 99) / 100;
       const f1 = 1 - f2;
@@ -166,7 +185,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const list = order.map(x => bars.get(x)!).filter(b => b.key !== UNASSIGNED || b.total > 0);
   if (bars.has(OFF_STATION)) { const i = list.findIndex(b => b.key === OFF_STATION); if (i >= 0) list.push(list.splice(i, 1)[0]!); }
 
-  const { taktSec } = computeTakt(project.takt);
+  const taktSec = sc && sc.taktSeconds > 0 ? sc.taktSeconds : computeTakt(project.takt).taktSec;
   const core = list.filter(b => b.kind !== 'support' && b.total > EPS);
   const bottleneck = core.reduce<YamBar | undefined>((m, b) => (!m || b.total > m.total ? b : m), undefined);
   const sumLoad = core.reduce((s, b) => s + b.total, 0);
@@ -187,6 +206,119 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   };
 }
 
+/**
+ * Exact optimal contiguous partition (Painter's Partition DP):
+ * assigns each weight[i] to a bucket in [0..min(k, n)-1] preserving sequence order
+ * while strictly minimizing the maximum bucket sum (bottleneck).
+ */
+export function balanceSequence(weights: number[], k: number): number[] {
+  const n = weights.length;
+  if (n === 0) return [];
+  const m = Math.max(1, Math.min(Math.floor(k), n));
+  if (m === 1) return new Array(n).fill(0);
+  if (m === n) return weights.map((_, i) => i);
+
+  const pref = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pref[i + 1] = pref[i]! + Math.max(0, weights[i]!);
+
+  const dp: Float64Array[] = Array.from({ length: m + 1 }, () => new Float64Array(n + 1).fill(Infinity));
+  const cut: Int32Array[] = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+  for (let i = 1; i <= n; i++) dp[1]![i] = pref[i]!;
+
+  for (let g = 2; g <= m; g++) {
+    for (let i = g; i <= n; i++) {
+      let best = Infinity; let bestJ = g - 1;
+      for (let j = g - 1; j < i; j++) {
+        const val = Math.max(dp[g - 1]![j]!, pref[i]! - pref[j]!);
+        if (val < best - 1e-12) { best = val; bestJ = j; }
+      }
+      dp[g]![i] = best;
+      cut[g]![i] = bestJ;
+    }
+  }
+
+  const out = new Array<number>(n).fill(0);
+  let i = n;
+  for (let g = m; g >= 1; g--) {
+    const start = g === 1 ? 0 : cut[g]![i]!;
+    for (let idx = start; idx < i; idx++) out[idx] = g - 1;
+    i = start;
+  }
+  return out;
+}
+
+/** Generate optimally balanced Shojinka staffing scenarios from 1 up to maxOperators using Kaizen Future times. */
+export function generateStaffingScenarios(
+  project: Project,
+  maxOperators: number,
+  opts: Pick<YamOptions, 'metric' | 'includeOffCycle' | 'showMachine'>,
+  analysis: Analysis = analyze(project),
+): StaffingScenario[] {
+  const showMachine = opts.showMachine ?? false;
+  const ops = [...project.operations]
+    .sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+    .filter(op => {
+      const isOff = op.scope === 'off_cycle';
+      if (isOff && !opts.includeOffCycle) return false;
+      if (!isOff && op.category === 'MACHINE' && !showMachine) return false;
+      if (project.kaizen.eliminateMuda && op.category === 'MUDA' && !isOff) return false;
+      return true;
+    });
+  if (!ops.length) return [];
+  const weights = ops.map(op => computeOpKaizen(project, op, opts.metric, analysis, true).afterSec);
+  const cap = clamp(Math.floor(maxOperators), 1, Math.min(12, ops.length));
+  const out: StaffingScenario[] = [];
+  for (let n = 1; n <= cap; n++) {
+    const buckets = balanceSequence(weights, n);
+    const moves: Record<string, string> = {};
+    const sums = new Float64Array(n);
+    ops.forEach((op, idx) => {
+      const b = buckets[idx]!;
+      moves[op.id] = scenarioBarKey(b + 1);
+      sums[b] = sums[b]! + weights[idx]!;
+    });
+    const bottleneck = Math.max(0, ...sums);
+    const taktSeconds = Math.ceil(bottleneck * 10) / 10;
+    out.push({
+      id: `sc-${n}op`,
+      name: `${n} Operator${n > 1 ? 's' : ''}`,
+      operatorCount: n,
+      taktSeconds,
+      moves,
+    });
+  }
+  return out;
+}
+
+export interface ScenarioEval {
+  scenario: StaffingScenario;
+  yam: YamResult;
+  perHourNet: number;
+  perShiftNet: number;
+  weeklyNet: number;
+  overTakt: boolean;
+}
+
+/** Evaluate a staffing scenario's Yamazumi KPIs and net capacity under the project's active shift regime. */
+export function evaluateScenario(
+  project: Project,
+  scenario: StaffingScenario,
+  opts: Pick<YamOptions, 'metric' | 'includeOffCycle' | 'showMachine'>,
+  analysis: Analysis = analyze(project),
+): ScenarioEval {
+  const yam = computeYamazumi(project, { view: 'operator', metric: opts.metric, includeOffCycle: opts.includeOffCycle, showMachine: opts.showMachine, future: true, scenario }, analysis);
+  const cap = computeCapacity(project.takt, yam.kpis.bottleneckSec);
+  const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime) ?? cap.rows[0];
+  return {
+    scenario,
+    yam,
+    perHourNet: active?.perHourNet ?? 0,
+    perShiftNet: active?.perShiftNet ?? 0,
+    weeklyNet: active?.weeklyNet ?? 0,
+    overTakt: scenario.taktSeconds > 0 && yam.kpis.bottleneckSec > scenario.taktSeconds + EPS,
+  };
+}
+
 /** Future-state helper: create a Water Spider and move every off-cycle task onto it. */
 export function addWaterSpider(project: Project, view: YamView): KaizenState {
   const k = project.kaizen;
@@ -200,5 +332,5 @@ export function moveOperation(k: KaizenState, operationId: string, barKey: strin
   return { ...k, active: true, moves: { ...k.moves, [operationId]: barKey } };
 }
 export function resetKaizen(): KaizenState {
-  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, splits: {}, pdca: [] };
+  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, splits: {}, pdca: [], scenarios: [], activeScenarioId: undefined };
 }

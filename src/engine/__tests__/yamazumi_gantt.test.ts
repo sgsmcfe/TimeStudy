@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { computeYamazumi, computeOpKaizen, balanceSequence, generateStaffingScenarios, evaluateScenario, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
 import { buildDemoProject } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
@@ -116,6 +116,23 @@ describe('Yamazumi', () => {
     const o2 = fut.bars.find(b => b.key === 'o2')!;
     expect(o1.total).toBeCloseTo(6 + 3, 6); // 75% of 8s va + 3s mud = 9s
     expect(o2.total).toBeCloseTo(2.5 + 5 + 2, 6); // 2.5s nn + 5s off + 25% of 8s va = 9.5s
+  });
+  it('balanceSequence finds exact optimal contiguous partition (beats greedy) and generateStaffingScenarios scales 1..4 ops monotonically', () => {
+    // Classic DP test: [10, 20, 30, 40] into 2 buckets -> optimal is [10,20,30]=60 & [40]=40 (max=60), NOT [10,20]=30 & [30,40]=70
+    const b = balanceSequence([10, 20, 30, 40], 2);
+    expect(b).toEqual([0, 0, 0, 1]);
+
+    const d = buildDemoProject();
+    const scs = generateStaffingScenarios(d, 4, { metric: 'lrt', includeOffCycle: true });
+    expect(scs.map(s => s.operatorCount)).toEqual([1, 2, 3, 4]);
+    const evals = scs.map(sc => evaluateScenario(d, sc, { metric: 'lrt', includeOffCycle: true }));
+    // Bottleneck decreases monotonically and weekly net capacity increases monotonically as operators go 1 -> 4
+    for (let i = 1; i < evals.length; i++) {
+      expect(evals[i]!.yam.kpis.bottleneckSec).toBeLessThanOrEqual(evals[i - 1]!.yam.kpis.bottleneckSec + 1e-6);
+      expect(evals[i]!.weeklyNet).toBeGreaterThanOrEqual(evals[i - 1]!.weeklyNet - 1e-6);
+    }
+    expect(evals[0]!.yam.bars.length).toBe(1);
+    expect(evals[3]!.yam.bars.length).toBe(4);
   });
 });
 

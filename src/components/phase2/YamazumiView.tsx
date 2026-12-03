@@ -3,12 +3,17 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty } from '../common';
 import { YamazumiChart } from './charts';
-import { computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen, type YamView, type YamMetric, type YamKpis } from '../../engine/yamazumi';
+import {
+  computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen,
+  generateStaffingScenarios, evaluateScenario, scenarioBarKey,
+  type YamView, type YamMetric, type YamKpis,
+} from '../../engine/yamazumi';
 import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
+import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import { uid } from '../../data/defaults';
-import type { KaizenState, PdcaAction, PdcaPhase } from '../../types/domain';
+import type { KaizenSplit, KaizenState, PdcaAction, PdcaPhase, StaffingScenario } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
 
@@ -20,17 +25,27 @@ export function YamazumiView() {
   const [off, setOff] = useState(true);
   const [machine, setMachine] = useState<boolean | undefined>(undefined);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
+  const [maxOps, setMaxOps] = useState(() => Math.max(4, project.operators.length + 1));
 
   const k = project.kaizen;
   const future = k.active;
   const showMachine = machine ?? view === 'station';
+  const scenarios = k.scenarios ?? [];
+  const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
+
   const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine }, a), [project, view, metric, off, showMachine, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true }, a), [project, view, metric, off, showMachine, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario }, a), [project, view, metric, off, showMachine, activeScenario, a]);
   const shown = future ? fut : cur;
   const takt = computeTakt(project.takt);
+  const effectiveTakt = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec;
+  const effectiveTarget = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds * (project.takt.targetCyclePct / 100) : takt.targetCycleSec;
+
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const setK = (fn: (kz: KaizenState) => KaizenState) => store.commit(p => ({ ...p, kaizen: fn(p.kaizen) }));
-  const barOptions = [...(view === 'operator' ? project.operators.map(o => ({ id: o.id, name: o.name })) : project.stations.map(s => ({ id: s.id, name: s.name }))), ...k.virtualBars];
+
+  const barOptions = activeScenario
+    ? Array.from({ length: activeScenario.operatorCount }, (_, i) => ({ id: scenarioBarKey(i + 1), name: `Operator ${i + 1}` }))
+    : [...(view === 'operator' ? project.operators.map(o => ({ id: o.id, name: o.name })) : project.stations.map(s => ({ id: s.id, name: s.name }))), ...k.virtualBars];
   const barName = (id?: string) => barOptions.find(b => b.id === id)?.name ?? (id === '__off_station' ? 'Off-Station' : '—');
 
   const simOps = useMemo(() => sortedOps(project).filter(o => (off || o.scope === 'cyclic') && (showMachine || o.category !== 'MACHINE' || o.scope === 'off_cycle')), [project, off, showMachine]);
@@ -43,6 +58,60 @@ export function YamazumiView() {
     pdca: acc.pdca + x.p.pdcaGainSec,
   }), { before: 0, nva: 0, after: 0, gain: 0, pdca: 0 }), [previews]);
 
+  const scenarioEvals = useMemo(() => scenarios.map(sc => evaluateScenario(project, sc, { metric, includeOffCycle: off, showMachine }, a)), [project, scenarios, metric, off, showMachine, a]);
+
+  /* ---- scenario helpers ---- */
+  const updateScenario = (id: string, fn: (s: StaffingScenario) => StaffingScenario) => {
+    setK(kz => ({ ...kz, scenarios: (kz.scenarios ?? []).map(s => (s.id === id ? fn(s) : s)) }));
+  };
+  const assignOp = (opId: string, barKey: string) => {
+    if (activeScenario) {
+      updateScenario(activeScenario.id, s => ({ ...s, moves: { ...s.moves, [opId]: barKey } }));
+    } else {
+      setK(kz => {
+        const moves = { ...kz.moves };
+        if (barKey) moves[opId] = barKey; else delete moves[opId];
+        return { ...kz, active: true, moves };
+      });
+    }
+  };
+  const setOpSplit = (opId: string, split: KaizenSplit | undefined) => {
+    if (activeScenario) {
+      updateScenario(activeScenario.id, s => {
+        const next = { ...(s.splits ?? {}) };
+        if (split) next[opId] = split; else delete next[opId];
+        return { ...s, splits: next };
+      });
+    } else {
+      setK(kz => {
+        const next = { ...(kz.splits ?? {}) };
+        if (split) next[opId] = split; else delete next[opId];
+        return { ...kz, splits: next };
+      });
+    }
+  };
+  const autoGenerateScenarios = () => {
+    const generated = generateStaffingScenarios(project, maxOps, { metric, includeOffCycle: off, showMachine }, a);
+    if (!generated.length) return;
+    setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: generated[0]?.id }));
+  };
+  const addCustomScenario = () => {
+    const cnt = Math.min(12, scenarios.length + 1);
+    const single = generateStaffingScenarios(project, cnt, { metric, includeOffCycle: off, showMachine }, a).at(-1);
+    const sc: StaffingScenario = single
+      ? { ...single, id: uid('sc'), name: `Custom · ${cnt} Op${cnt > 1 ? 's' : ''}` }
+      : { id: uid('sc'), name: `Custom · ${cnt} Op${cnt > 1 ? 's' : ''}`, operatorCount: cnt, taktSeconds: takt.taktSec || 30, moves: {} };
+    setK(kz => ({ ...kz, active: true, scenarios: [...(kz.scenarios ?? []), sc], activeScenarioId: sc.id }));
+  };
+  const duplicateScenario = (sc: StaffingScenario) => {
+    const copy: StaffingScenario = { ...sc, id: uid('sc'), name: `${sc.name} (copy)`, moves: { ...sc.moves }, splits: sc.splits ? { ...sc.splits } : undefined };
+    setK(kz => ({ ...kz, scenarios: [...(kz.scenarios ?? []), copy], activeScenarioId: copy.id }));
+  };
+  const deleteScenario = (id: string) => {
+    setK(kz => ({ ...kz, scenarios: (kz.scenarios ?? []).filter(s => s.id !== id), activeScenarioId: kz.activeScenarioId === id ? undefined : kz.activeScenarioId }));
+  };
+
+  /* ---- PDCA helpers ---- */
   const addPdcaAction = (partial: Partial<PdcaAction> = {}) => {
     const act: PdcaAction = {
       id: uid('pdca'), title: 'New Kaizen action', phase: 'P', owner: '', dueDate: '',
@@ -72,9 +141,9 @@ export function YamazumiView() {
 
   return (
     <div id="view-yamazumi">
-      {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation & interactive PDCA')}
+      {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation, flexible staffing scenarios & PDCA')}
       <div className="row wrap" style={{ marginBottom: 12 }}>
-        <Seg label="Yamazumi view" value={view} onChange={setView} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
+        <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
         <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
@@ -82,17 +151,18 @@ export function YamazumiView() {
         <Seg label="State" value={future ? 'future' : 'current'} onChange={v => setK(kz => ({ ...kz, active: v === 'future' }))} options={[{ v: 'current', l: 'Current State' }, { v: 'future', l: 'Kaizen Future State' }]} />
       </div>
       <div className="kpis">
-        <KpiCompare label="Bottleneck" a={cur.kpis} b={fut.kpis} k="bottleneckSec" fmt={fmt} future={future} lowerBetter tone={shown.kpis.bottleneckSec > takt.taktSec && takt.taktSec > 0 ? 'bad' : 'good'} />
+        <KpiCompare label="Bottleneck" a={cur.kpis} b={fut.kpis} k="bottleneckSec" fmt={fmt} future={future} lowerBetter tone={shown.kpis.bottleneckSec > effectiveTakt && effectiveTakt > 0 ? 'bad' : 'good'} />
         <KpiCompare label="Line balance eff." a={cur.kpis} b={fut.kpis} k="lbePct" fmt={v => `${v.toFixed(1)}%`} future={future} />
         <KpiCompare label="Headcount (theoretical)" a={cur.kpis} b={fut.kpis} k="headcountRaw" fmt={v => v.toFixed(2)} future={future} lowerBetter />
         <KpiCompare label="Value-added share" a={cur.kpis} b={fut.kpis} k="vaPct" fmt={v => `${v.toFixed(1)}%`} future={future} />
         <KpiCompare label="Bars over takt" a={cur.kpis} b={fut.kpis} k="barsOverTakt" fmt={v => String(v)} future={future} lowerBetter />
         <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
       </div>
-      <Card title={future ? 'Future State Yamazumi (drag segments between bars)' : 'Current State Yamazumi'}>
-        <ChartFrame name={`yamazumi-${view}-${future ? 'future' : 'current'}`}>
-          <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={takt.taktSec} targetSec={takt.targetCycleSec} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey}
-            onDropOp={future ? (opId, bar) => setK(kz => moveOperation(kz, opId, bar)) : undefined}
+      <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
+        actions={activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : undefined}>
+        <ChartFrame name={`yamazumi-${view}-${future ? (activeScenario?.id ?? 'future') : 'current'}`}>
+          <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey}
+            onDropOp={future ? (opId, bar) => (activeScenario ? assignOp(opId, bar) : setK(kz => moveOperation(kz, opId, bar))) : undefined}
             onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
         </ChartFrame>
         <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(244,63,94,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
@@ -100,23 +170,83 @@ export function YamazumiView() {
       {future ? (
         <>
           <div style={{ height: 14 }} />
-          <Card title="Kaizen simulation — Before / NVA / After" id="kaizen-panel" actions={<button className="btn sm danger" onClick={() => setK(() => resetKaizen())}>Reset future state</button>}>
+          <Card title="Flexible Staffing Scenarios (Shojinka — 1 → N operators)" id="scenarios-panel" actions={
+            <div className="row wrap">
+              <label className="row small muted">Max ops
+                <input type="number" min={1} max={12} style={{ width: 52 }} id="in-max-ops" value={maxOps} onChange={e => setMaxOps(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
+              </label>
+              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}>⚡ Auto-generate 1 → {maxOps}</button>
+              <button className="btn sm" id="btn-add-scenario" onClick={addCustomScenario}>＋ Custom</button>
+              {activeScenario ? <button className="btn sm ghost" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>Base Future</button> : null}
+            </div>
+          }>
+            {scenarioEvals.length ? (
+              <div className="tablewrap" style={{ maxHeight: 300 }}>
+                <table className="t" id="table-scenarios">
+                  <thead><tr>
+                    <th>Scenario (click to preview &amp; edit)</th><th className="num">Ops</th><th className="num">Target Takt (s)</th><th className="num">Bottleneck</th><th className="num">LBE %</th>
+                    <th className="num">Pcs / h (net)</th><th className="num">Pcs / shift</th><th className="num">Pcs / week</th><th />
+                  </tr></thead>
+                  <tbody>
+                    {scenarioEvals.map(ev => {
+                      const sc = ev.scenario;
+                      const sel = activeScenario?.id === sc.id;
+                      return (
+                        <tr key={sc.id} className={sel ? 'sel' : ''} data-scenario-row={sc.id} style={{ cursor: 'pointer' }}
+                          onClick={() => setK(kz => ({ ...kz, active: true, activeScenarioId: sc.id }))}>
+                          <td onClick={e => e.stopPropagation()}>
+                            <div className="row" style={{ gap: 6 }}>
+                              <input type="radio" name="active-scenario" checked={sel} aria-label={`Select ${sc.name}`} onChange={() => setK(kz => ({ ...kz, active: true, activeScenarioId: sc.id }))} />
+                              <input type="text" value={sc.name} style={{ width: 150 }} aria-label="Scenario name" onChange={e => updateScenario(sc.id, s => ({ ...s, name: e.target.value }))} />
+                            </div>
+                          </td>
+                          <td className="num"><b>{sc.operatorCount}</b></td>
+                          <td className="num" onClick={e => e.stopPropagation()}>
+                            <input type="number" min={0} step="0.5" style={{ width: 68 }} aria-label={`Target Takt ${sc.name}`} data-scenario-takt={sc.id}
+                              value={sc.taktSeconds} onChange={e => updateScenario(sc.id, s => ({ ...s, taktSeconds: Math.max(0, Number(e.target.value) || 0) }))} />
+                          </td>
+                          <td className="num" style={{ fontWeight: 700, color: ev.overTakt ? 'var(--bad)' : 'var(--ok)' }}>{fmt(ev.yam.kpis.bottleneckSec)}</td>
+                          <td className="num">{ev.yam.kpis.lbePct.toFixed(1)}%</td>
+                          <td className="num">{fmtInt(ev.perHourNet)}</td>
+                          <td className="num">{fmtInt(ev.perShiftNet)}</td>
+                          <td className="num">{fmtInt(ev.weeklyNet)}</td>
+                          <td onClick={e => e.stopPropagation()}>
+                            <button type="button" className="btn sm ghost" title="Duplicate scenario" onClick={() => duplicateScenario(sc)}>⧉</button>
+                            <button type="button" className="btn sm ghost" title="Delete scenario" onClick={() => deleteScenario(sc.id)}>✕</button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : <Empty>Click <b>⚡ Auto-generate 1 → {maxOps}</b> to build optimally balanced line configurations for 1, 2, 3… operators using your Kaizen Future times.</Empty>}
+          </Card>
+
+          <div style={{ height: 14 }} />
+          <Card title={activeScenario ? `Kaizen simulation — ${activeScenario.name} (Before / NVA / After)` : 'Kaizen simulation — Before / NVA / After'} id="kaizen-panel" actions={<button className="btn sm danger" onClick={() => setK(() => resetKaizen())}>Reset future state</button>}>
             <div className="row wrap" style={{ marginBottom: 10 }}>
-              <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}>🕷 Add Water Spider (move all off-cycle tasks)</button>
-              <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
+              {!activeScenario ? (
+                <>
+                  <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}>🕷 Add Water Spider (move all off-cycle tasks)</button>
+                  <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
+                </>
+              ) : null}
               <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label="Eliminate Muda operations" />
               <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label="Eliminate variation (LRT only)" />
             </div>
             <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
               <thead><tr>
                 <th>Operation</th><th className="num">Before</th><th className="num">NVA</th><th className="num">After</th><th className="num">Δ Gain</th>
-                <th className="num">Reduce (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split between 2 {view === 'operator' ? 'operators' : 'stations'}</th>
+                <th className="num">Reduce (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split between 2 {activeScenario || view === 'operator' ? 'operators' : 'stations'}</th>
               </tr></thead>
               <tbody>
                 {previews.map(({ op, p }) => {
-                  const curKey = view === 'operator' ? primaryOperator(project, op) : (op.scope === 'off_cycle' ? '__off_station' : primaryStation(project, op));
-                  const effectiveKey = k.moves[op.id] ?? curKey;
-                  const split = k.splits?.[op.id];
+                  const curKey = activeScenario
+                    ? (activeScenario.moves[op.id] || scenarioBarKey(1))
+                    : (view === 'operator' ? primaryOperator(project, op) : (op.scope === 'off_cycle' ? '__off_station' : primaryStation(project, op)));
+                  const effectiveKey = activeScenario ? curKey : (k.moves[op.id] ?? curKey);
+                  const split = activeScenario ? activeScenario.splits?.[op.id] : k.splits?.[op.id];
                   const otherBars = barOptions.filter(b => b.id !== effectiveKey);
                   return (
                     <tr key={op.id}>
@@ -147,26 +277,27 @@ export function YamazumiView() {
                           })} />
                       </td>
                       <td>
-                        <select aria-label={`Move ${op.name}`} value={k.moves[op.id] ?? ''} onChange={e => setK(kz => { const moves = { ...kz.moves }; if (e.target.value) moves[op.id] = e.target.value; else delete moves[op.id]; return { ...kz, moves }; })}>
-                          <option value="">{barName(curKey)}</option>{barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        <select aria-label={`Move ${op.name}`} value={activeScenario ? effectiveKey : (k.moves[op.id] ?? '')} onChange={e => assignOp(op.id, e.target.value)}>
+                          {!activeScenario ? <option value="">{barName(curKey)}</option> : null}
+                          {barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                         </select>
                       </td>
                       <td>
                         {split ? (
                           <div className="row" style={{ gap: 4 }}>
-                            <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { ...split, targetBar: e.target.value } } }))}>
+                            <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setOpSplit(op.id, { ...split, targetBar: e.target.value })}>
                               {otherBars.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                             </select>
                             <input type="number" min={1} max={99} style={{ width: 48 }} aria-label={`Split % ${op.name}`} value={split.secondPct}
-                              onChange={e => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) } } }))} />
+                              onChange={e => setOpSplit(op.id, { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) })} />
                             <span className="small muted">%</span>
                             <button type="button" className="btn sm" data-split-pdca={op.id} title="Create a PDCA action for this split"
                               onClick={() => addPdcaAction({ title: `Split "${op.name}" (${split.secondPct}% → ${barName(split.targetBar)})`, operationIds: [op.id], reductionMode: 'sec', reductionValue: 0, note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}` })}>+ PDCA</button>
-                            <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setK(kz => { const s = { ...(kz.splits ?? {}) }; delete s[op.id]; return { ...kz, splits: s }; })}>✕</button>
+                            <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setOpSplit(op.id, undefined)}>✕</button>
                           </div>
                         ) : (
                           <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
-                            onClick={() => setK(kz => ({ ...kz, splits: { ...(kz.splits ?? {}), [op.id]: { targetBar: otherBars[0]!.id, secondPct: 50 } } }))}>✂ Split</button>
+                            onClick={() => setOpSplit(op.id, { targetBar: otherBars[0]!.id, secondPct: 50 })}>✂ Split</button>
                         )}
                       </td>
                     </tr>
@@ -184,7 +315,7 @@ export function YamazumiView() {
                 </tr>
               </tfoot>
             </table></div>
-            {k.virtualBars.length ? <div className="row wrap" style={{ marginTop: 8 }}>{k.virtualBars.map(v => <span key={v.id} className="chip">{v.name}<button className="btn sm ghost" aria-label={`Remove ${v.name}`} onClick={() => setK(kz => ({ ...kz, virtualBars: kz.virtualBars.filter(x => x.id !== v.id), moves: Object.fromEntries(Object.entries(kz.moves).filter(([, b]) => b !== v.id)) }))}>✕</button></span>)}</div> : null}
+            {!activeScenario && k.virtualBars.length ? <div className="row wrap" style={{ marginTop: 8 }}>{k.virtualBars.map(v => <span key={v.id} className="chip">{v.name}<button className="btn sm ghost" aria-label={`Remove ${v.name}`} onClick={() => setK(kz => ({ ...kz, virtualBars: kz.virtualBars.filter(x => x.id !== v.id), moves: Object.fromEntries(Object.entries(kz.moves).filter(([, b]) => b !== v.id)) }))}>✕</button></span>)}</div> : null}
           </Card>
 
           <div style={{ height: 14 }} />
@@ -241,7 +372,7 @@ export function YamazumiView() {
       <Card title="Bar details" flush>
         <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><thead><tr><th>Bar</th><th className="num">VA</th><th className="num">NNVA</th><th className="num">Muda</th><th className="num">Machine</th><th className="num">Off-cycle</th><th className="num">Variation</th><th className="num">Total</th><th className="num">% of takt</th></tr></thead><tbody>
           {shown.bars.map(b => <tr key={b.key}><td>{b.label}</td><td className="num">{fmt(b.va)}</td><td className="num">{fmt(b.nnva)}</td><td className="num">{fmt(b.muda)}</td><td className="num">{fmt(b.machine)}</td><td className="num">{fmt(b.offCycle)}</td><td className="num">{fmt(b.variation)}</td><td className="num"><b>{fmt(b.total)}</b></td>
-            <td className="num" style={{ color: takt.taktSec > 0 && b.total > takt.taktSec ? 'var(--bad)' : undefined }}>{takt.taktSec > 0 ? `${((b.total / takt.taktSec) * 100).toFixed(0)}%` : '—'}</td></tr>)}
+            <td className="num" style={{ color: effectiveTakt > 0 && b.total > effectiveTakt ? 'var(--bad)' : undefined }}>{effectiveTakt > 0 ? `${((b.total / effectiveTakt) * 100).toFixed(0)}%` : '—'}</td></tr>)}
         </tbody></table></div>
       </Card>
     </div>

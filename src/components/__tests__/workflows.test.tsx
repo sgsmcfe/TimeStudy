@@ -347,6 +347,18 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     // Add a standalone PDCA action
     fireEvent.click(container.querySelector('#btn-add-pdca')!);
     expect((store.state.project.kaizen.pdca ?? []).length).toBe(2);
+
+    // Auto-generate 1 -> 4 Flexible Staffing Scenarios (Shojinka)
+    fireEvent.click(container.querySelector('#btn-gen-scenarios')!);
+    expect((store.state.project.kaizen.scenarios ?? []).length).toBe(4);
+    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-1op');
+
+    // Select 2-operator scenario and edit its target Takt
+    fireEvent.click(container.querySelector('[data-scenario-row="sc-2op"]')!);
+    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-2op');
+    const taktIn = container.querySelector('[data-scenario-takt="sc-2op"]') as HTMLInputElement;
+    fireEvent.change(taktIn, { target: { value: '35' } });
+    expect(store.state.project.kaizen.scenarios?.find(s => s.id === 'sc-2op')?.taktSeconds).toBe(35);
   });
 
   it('edits Spaghetti layout, Mini-VSM buffers, and Capacity demand', () => {

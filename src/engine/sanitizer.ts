@@ -148,11 +148,35 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     enabled: a.enabled !== false,
     note: str(a.note),
   })), 'pdca');
+  const scenarios = dedupe(arr(kr.scenarios).map((s, idx) => {
+    const smoves: Record<string, string> = {};
+    if (isObj(s.moves)) for (const [k, v] of Object.entries(s.moves)) if (operationIds.has(k) && typeof v === 'string' && v) smoves[k] = v;
+    const ssplits: Record<string, { targetBar: string; secondPct: number }> = {};
+    if (isObj(s.splits)) {
+      for (const [k, v] of Object.entries(s.splits)) {
+        if (operationIds.has(k) && isObj(v) && typeof v.targetBar === 'string' && v.targetBar) {
+          ssplits[k] = { targetBar: v.targetBar, secondPct: clamp(num(v.secondPct, 50), 1, 99) };
+        }
+      }
+    }
+    const cnt = clamp(Math.floor(num(s.operatorCount, idx + 1)), 1, 20);
+    return {
+      id: str(s.id),
+      name: str(s.name, `${cnt} operator${cnt > 1 ? 's' : ''}`),
+      operatorCount: cnt,
+      taktSeconds: Math.max(0, num(s.taktSeconds, 0)),
+      moves: smoves,
+      ...(Object.keys(ssplits).length ? { splits: ssplits } : {}),
+    };
+  }), 'scenario');
+  const activeScenarioId = optStr(kr.activeScenarioId) && scenarios.some(s => s.id === kr.activeScenarioId) ? String(kr.activeScenarioId) : undefined;
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
     ...(Object.keys(splits).length ? { splits } : {}),
     ...(pdca.length ? { pdca } : {}),
+    ...(scenarios.length ? { scenarios } : {}),
+    ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
   };
