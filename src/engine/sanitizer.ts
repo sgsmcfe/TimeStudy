@@ -53,6 +53,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       batchMode: oneOf<BatchMode>(o.batchMode, ['one_piece', 'batch', 'periodic'], 'one_piece'), defaultBatchSize: Math.max(1, Math.floor(num(o.defaultBatchSize, 1))),
       defaultMudaTagIds: cleanMuda(o.defaultMudaTagIds), kaizenNote: str(o.kaizenNote),
       manualLrtOverrideSec: typeof o.manualLrtOverrideSec === 'number' && Number.isFinite(o.manualLrtOverrideSec) && o.manualLrtOverrideSec >= 0 ? o.manualLrtOverrideSec : undefined,
+      maskedByMachineOpId: optStr(o.maskedByMachineOpId),
     };
     if (f || scope === 'off_cycle') {
       op.frequencyConfig = { mode: oneOf(f?.mode, ['every_x_pieces', 'per_time_interval', 'per_changeover'] as const, 'every_x_pieces'), piecesInterval: Math.max(1, num(f?.piecesInterval, 1)), timeIntervalSec: Math.max(1, num(f?.timeIntervalSec, 28800)), manualDurationSec: manual, originStationId: optStr(f?.originStationId) };
@@ -64,6 +65,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return op;
   }), 'operation');
   const operationIds = new Set(operations.map(o => o.id));
+  operations.forEach(o => { if (o.maskedByMachineOpId && (!operationIds.has(o.maskedByMachineOpId) || o.maskedByMachineOpId === o.id)) o.maskedByMachineOpId = undefined; });
 
   const videoIds = new Set(videos.map(v => v.id));
   const observations: Observation[] = [];
@@ -127,18 +129,32 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   if (isObj(kr.targetTimes)) for (const [k, v] of Object.entries(kr.targetTimes)) if (operationIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) targetTimes[k] = v;
   const reductionPct: Record<string, number> = {};
   if (isObj(kr.reductionPct)) for (const [k, v] of Object.entries(kr.reductionPct)) if (operationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) reductionPct[k] = clamp(v, 0, 100);
-  const splits: Record<string, { targetBar: string; secondPct: number }> = {};
-  if (isObj(kr.splits)) {
-    for (const [k, v] of Object.entries(kr.splits)) {
-      if (operationIds.has(k) && isObj(v) && typeof v.targetBar === 'string' && v.targetBar) {
-        splits[k] = { targetBar: v.targetBar, secondPct: clamp(num(v.secondPct, 50), 1, 99) };
+  const mudaReductionPct: Record<string, number> = {};
+  if (isObj(kr.mudaReductionPct)) for (const [k, v] of Object.entries(kr.mudaReductionPct)) if (mudaIds.has(k) && typeof v === 'number' && Number.isFinite(v)) mudaReductionPct[k] = clamp(v, 0, 100);
+  const stationParallel: Record<string, number> = {};
+  if (isObj(kr.stationParallel)) for (const [k, v] of Object.entries(kr.stationParallel)) if (stationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) stationParallel[k] = clamp(Math.floor(v), 1, 10);
+  const cleanSplits = (rawSplits: unknown) => {
+    const out: Record<string, { part1Name?: string; part2Name?: string; targetBar: string; secondPct: number }> = {};
+    if (isObj(rawSplits)) {
+      for (const [k, v] of Object.entries(rawSplits)) {
+        if (operationIds.has(k) && isObj(v) && typeof v.targetBar === 'string' && v.targetBar) {
+          out[k] = {
+            ...(optStr(v.part1Name) ? { part1Name: String(v.part1Name) } : {}),
+            ...(optStr(v.part2Name) ? { part2Name: String(v.part2Name) } : {}),
+            targetBar: v.targetBar,
+            secondPct: clamp(num(v.secondPct, 50), 1, 99),
+          };
+        }
       }
     }
-  }
+    return out;
+  };
+  const splits = cleanSplits(kr.splits);
   const pdca = dedupe(arr(kr.pdca).map(a => ({
     id: str(a.id),
     title: str(a.title, 'Kaizen action'),
     phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
+    source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'spaghetti', 'vsm', 'capacity', 'general'] as const, 'general'),
     owner: str(a.owner),
     dueDate: str(a.dueDate),
     operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
@@ -151,14 +167,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const scenarios = dedupe(arr(kr.scenarios).map((s, idx) => {
     const smoves: Record<string, string> = {};
     if (isObj(s.moves)) for (const [k, v] of Object.entries(s.moves)) if (operationIds.has(k) && typeof v === 'string' && v) smoves[k] = v;
-    const ssplits: Record<string, { targetBar: string; secondPct: number }> = {};
-    if (isObj(s.splits)) {
-      for (const [k, v] of Object.entries(s.splits)) {
-        if (operationIds.has(k) && isObj(v) && typeof v.targetBar === 'string' && v.targetBar) {
-          ssplits[k] = { targetBar: v.targetBar, secondPct: clamp(num(v.secondPct, 50), 1, 99) };
-        }
-      }
-    }
+    const ssplits = cleanSplits(s.splits);
     const cnt = clamp(Math.floor(num(s.operatorCount, idx + 1)), 1, 20);
     return {
       id: str(s.id),
@@ -169,13 +178,23 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(Object.keys(ssplits).length ? { splits: ssplits } : {}),
     };
   }), 'scenario');
+  const shiftScenarios: Partial<Record<'1x8' | '2x8' | '3x8_5d' | '4x8' | '5x8', string[]>> = {};
+  if (isObj(kr.shiftScenarios)) {
+    for (const rid of ['1x8', '2x8', '3x8_5d', '4x8', '5x8'] as const) {
+      const list = kr.shiftScenarios[rid];
+      if (Array.isArray(list)) shiftScenarios[rid] = list.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 6);
+    }
+  }
   const activeScenarioId = optStr(kr.activeScenarioId) && scenarios.some(s => s.id === kr.activeScenarioId) ? String(kr.activeScenarioId) : undefined;
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
+    ...(Object.keys(mudaReductionPct).length ? { mudaReductionPct } : {}),
+    ...(Object.keys(stationParallel).length ? { stationParallel } : {}),
     ...(Object.keys(splits).length ? { splits } : {}),
     ...(pdca.length ? { pdca } : {}),
     ...(scenarios.length ? { scenarios } : {}),
+    ...(Object.keys(shiftScenarios).length ? { shiftScenarios } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,

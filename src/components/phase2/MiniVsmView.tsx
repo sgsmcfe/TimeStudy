@@ -10,7 +10,8 @@ export function MiniVsmView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [pace, setPace] = useState<VsmPace>('takt');
-  const v = useMemo(() => computeVsm(project, pace, a), [project, pace, a]);
+  const sim = project.kaizen.active;
+  const v = useMemo(() => computeVsm(project, pace, a, { future: sim }), [project, pace, a, sim]);
   const stName = (id?: string) => project.stations.find(s => s.id === id)?.name ?? 'Unassigned';
   const opName = (id?: string) => project.operators.find(s => s.id === id)?.name ?? '';
   const up = (id: string, patch: Partial<WipBuffer>) => store.commit(p => updateBuffer(p, id, patch), `buf:${id}:${Object.keys(patch).join()}`);
@@ -20,12 +21,12 @@ export function MiniVsmView() {
       {pageTitle('Mini-VSM & WIP', 'Process boxes from the timed operations, buffers between them, Little\'s Law lead time and process cycle efficiency')}
       <div className="kpis">
         <Kpi label="Total WIP" value={v.totalWip.toFixed(1)} sub="pieces (avg)" />
-        <Kpi label="Process time" value={fmt(v.processSec)} />
+        <Kpi label={sim ? 'Process time (Simulation)' : 'Process time'} value={fmt(v.processSec)} />
         <Kpi label="Waiting time (WIP × pace)" value={fmt(v.waitSec)} />
         <Kpi id="kpi-lead" label="Lead time" value={fmt(v.leadSec)} />
         <Kpi label="PCE (VA / lead)" value={`${v.pcePct.toFixed(1)}%`} tone={v.pcePct < 5 ? 'bad' : v.pcePct < 25 ? 'warn' : 'good'} />
       </div>
-      <Card title="Value stream (current state)" actions={<Seg label="Pace" value={pace} onChange={setPace} options={[{ v: 'takt', l: 'Pace = takt' }, { v: 'bottleneck', l: 'Pace = bottleneck' }]} />}>
+      <Card title={sim ? 'Value stream (Simulation)' : 'Value stream (current state)'} actions={<Seg label="Pace" value={pace} onChange={setPace} options={[{ v: 'takt', l: 'Pace = takt' }, { v: 'bottleneck', l: 'Pace = bottleneck' }]} />}>
         {v.boxes.length ? (
           <ChartFrame name="mini-vsm">
             <svg className="chart" viewBox={`0 0 ${W} ${H}`} id="chart-vsm">
@@ -35,7 +36,7 @@ export function MiniVsmView() {
                 return (
                   <g key={b.id}>
                     <rect x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)" stroke="var(--accent)" strokeWidth={1.5} />
-                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>{stName(b.stationId).slice(0, 20)}</text>
+                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>{`${stName(b.stationId).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}</text>
                     <text x={x + 8} y={78}>{opName(b.operatorId)}</text>
                     <text x={x + 8} y={98}>CT {fmt(b.total)}</text>
                     <text x={x + 8} y={114}>VA {fmt(b.va)}</text>
@@ -49,7 +50,6 @@ export function MiniVsmView() {
                         <text x={18} y={58} textAnchor="middle">{fmt(q.waitSec)}</text>
                       </g>
                     ))}
-                    {/* timeline ladder */}
                   </g>
                 );
               })}
@@ -70,7 +70,10 @@ export function MiniVsmView() {
                 <td><select value={b.afterOperationId ?? ''} aria-label="After operation" onChange={e => up(b.id, { afterOperationId: e.target.value || undefined })}><option value="">— not placed —</option>{cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></td>
                 {(['wipMin', 'wipAvg', 'wipMax', 'maxCapacity', 'transferBatchSize'] as const).map(k => <td key={k} className="num"><input type="number" min={0} style={{ width: 64 }} aria-label={k} value={b[k]} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) up(b.id, { [k]: n }); }} /></td>)}
                 <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">ok</span>}</td>
-                <td><button className="btn sm ghost" aria-label="Delete buffer" onClick={() => store.commit(p => deleteBuffer(p, b.id))}>✕</button></td>
+                <td><div className="row" style={{ gap: 4 }}>
+                  <button type="button" className="btn sm ghost" title="Create PDCA action to reduce WIP" onClick={() => store.addPdcaAction({ title: `Reduce WIP at "${b.name}" (avg ${b.wipAvg} pcs)`, source: 'vsm', mudaTagId: 'muda-inventory', reductionMode: 'sec', reductionValue: 0, note: `Target cap <= ${b.maxCapacity}` })}>+ PDCA</button>
+                  <button className="btn sm ghost" aria-label="Delete buffer" onClick={() => store.commit(p => deleteBuffer(p, b.id))}>✕</button>
+                </div></td>
               </tr>;
             })}
           </tbody></table></div>

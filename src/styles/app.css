@@ -25,6 +25,7 @@ h2 { font-size: 17px; } h3 { font-size: 14px; } h4 { font-size: 12px; text-trans
 .side-foot { border-top: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); min-height: 48px; }
+.sim-banner { display: flex; align-items: center; gap: 10px; padding: 6px 16px; background: rgba(245, 158, 11, .16); border-bottom: 2px solid var(--warn); font-size: 12.5px; }
 .content { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 .content.flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: var(--shadow); z-index: 100; }

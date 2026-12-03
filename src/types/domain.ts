@@ -29,6 +29,8 @@ export interface Operation {
   batchMode: BatchMode; defaultBatchSize: number;
   frequencyConfig?: FrequencyConfig;
   defaultMudaTagIds: string[]; kaizenNote: string; manualLrtOverrideSec?: number;
+  /** Optional machine operation ID during which this manual operation runs in masked time. */
+  maskedByMachineOpId?: string;
 }
 
 export interface Observation {
@@ -71,10 +73,12 @@ export interface TaktConfig {
 export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
 
 export type PdcaPhase = 'P' | 'D' | 'C' | 'A';
+export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'spaghetti' | 'vsm' | 'capacity' | 'general';
 export interface PdcaAction {
   id: string;
   title: string;
   phase: PdcaPhase;
+  source?: PdcaSource;
   owner: string;
   dueDate: string;
   operationIds: string[];
@@ -85,8 +89,12 @@ export interface PdcaAction {
   note: string;
 }
 export interface KaizenSplit {
+  /** Custom name for the first sub-task (remains on primary bar). */
+  part1Name?: string;
+  /** Custom name for the second sub-task (moved to targetBar). */
+  part2Name?: string;
   targetBar: string;
-  /** Percentage (1..99) of this operation moved to targetBar. */
+  /** Percentage (1..99) of this operation assigned to part 2 (targetBar). */
   secondPct: number;
 }
 
@@ -110,15 +118,21 @@ export interface KaizenState {
   eliminateMuda: boolean;
   eliminateVariation: boolean;
   targetTimes: Record<string, number>;
-  /** operationId -> percentage reduction (0..100) applied in Future State */
+  /** operationId -> percentage reduction (0..100) applied strictly to the Muda/NVA portion of the operation */
   reductionPct?: Record<string, number>;
-  /** operationId -> split part moved to a second operator/station bar */
+  /** mudaTagId -> percentage reduction (0..100) applied in simulation across observations tagged with this Muda */
+  mudaReductionPct?: Record<string, number>;
+  /** operationId -> split into 2 named sub-tasks with custom distribution */
   splits?: Record<string, KaizenSplit>;
-  /** Interactive PDCA actions linked to operations */
+  /** stationId -> number of parallel identical stations (>= 1, linked operations) */
+  stationParallel?: Record<string, number>;
+  /** Interactive PDCA actions linked to operations / Muda tags */
   pdca?: PdcaAction[];
   /** Flexible staffing scenarios (Shojinka: 1, 2, 3... N operators) */
   scenarios?: StaffingScenario[];
   activeScenarioId?: string;
+  /** regimeId -> array of scenarioIds (or '__current' / '__future') per shift of the day (e.g. [Morning, Afternoon, Night]) */
+  shiftScenarios?: Partial<Record<RegimeId, string[]>>;
 }
 
 export interface Project {

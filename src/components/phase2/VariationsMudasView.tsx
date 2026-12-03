@@ -3,7 +3,9 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Legend, pageTitle, Empty } from '../common';
 import { DispersionChart, ParetoChart } from './charts';
+import { computeSimulatedPareto } from '../../engine/yamazumi';
 import { sortedOps } from '../../state/actions';
+import type { Category } from '../../types/domain';
 
 export function VariationsMudasView() {
   const { project, store } = useStudy();
@@ -13,16 +15,25 @@ export function VariationsMudasView() {
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
   const spikes = useMemo(() => opsStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [opsStats]);
   const lowRep = opsStats.filter(s => s.lowRepeatability).length;
+  const simPareto = useMemo(() => computeSimulatedPareto(project, a), [project, a]);
+  const totalSimGain = simPareto.reduce((s, r) => s + r.gainSec, 0);
   const open = (obsId: string) => {
     const o = project.observations.find(x => x.id === obsId); if (!o) return;
     store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId });
   };
+  const setMudaSimPct = (mudaKey: string, pct: number) => {
+    store.commit(p => {
+      const m = { ...(p.kaizen.mudaReductionPct ?? {}) };
+      if (!Number.isFinite(pct) || pct <= 0) delete m[mudaKey]; else m[mudaKey] = Math.min(100, pct);
+      return { ...p, kaizen: { ...p.kaizen, active: true, mudaReductionPct: m } };
+    }, `mudasim:${mudaKey}`);
+  };
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
   return (
     <div id="view-variations">
-      {pageTitle('Variations & Mudas', 'Lowest Repeatable Time (LRT) per operation, dispersion, Muda Pareto and unexplained spikes')}
+      {pageTitle('Variations & Mudas', 'Lowest Repeatable Time (LRT) per operation, dispersion, Muda Pareto, simulated Muda reduction & PDCA links')}
       <div className="kpis">
-        <Kpi label="Total lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.totalLostSec > 0 ? 'warn' : 'good'} />
+        <Kpi label="Total lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.totalLostSec > 0 ? 'warn' : 'good'} sub={totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
@@ -40,19 +51,52 @@ export function VariationsMudasView() {
         </Card>
       </div>
       <div style={{ height: 14 }} />
+      <Card title="Muda Reduction Simulator (Simulation only — base measurements untouched)" id="muda-sim-panel" actions={<button className="btn sm" onClick={() => store.setView('pdca')}>Open PDCA ({(project.kaizen.pdca ?? []).length}) →</button>} flush>
+        {simPareto.length ? (
+          <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-muda-sim">
+            <thead><tr><th>Muda category</th><th className="num">Measured lost</th><th className="num">Simulate −%</th><th className="num">Simulated after</th><th className="num">Saved</th><th>Action Plan</th></tr></thead>
+            <tbody>
+              {simPareto.map(r => (
+                <tr key={r.key}>
+                  <td><b>{r.name}</b></td>
+                  <td className="num">{fmt(r.beforeSec)}</td>
+                  <td className="num">
+                    {!r.unexplained ? (
+                      <input type="number" min={0} max={100} style={{ width: 64 }} aria-label={`Simulate % reduction ${r.name}`} data-muda-sim={r.key} placeholder="0"
+                        value={project.kaizen.mudaReductionPct?.[r.key] ?? ''}
+                        onChange={e => setMudaSimPct(r.key, e.target.value === '' ? 0 : Number(e.target.value))} />
+                    ) : <span className="small faint">tag spikes first</span>}
+                  </td>
+                  <td className="num" style={{ fontWeight: 700, color: r.gainSec > 0 ? 'var(--ok)' : undefined }}>{fmt(r.afterSec)}</td>
+                  <td className="num" style={{ color: r.gainSec > 0 ? 'var(--ok)' : 'var(--text-3)' }}>{r.gainSec > 0 ? `-${fmt(r.gainSec)} (-${r.reductionPct.toFixed(0)}%)` : '—'}</td>
+                  <td>
+                    {!r.unexplained ? (
+                      <button type="button" className="btn sm" data-muda-pdca={r.key}
+                        onClick={() => store.addPdcaAction({ title: `Reduce ${r.name} waste`, source: 'muda', mudaTagId: r.key, reductionMode: 'pct', reductionValue: 50 })}>+ PDCA</button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        ) : <Empty>No Muda lost time recorded yet.</Empty>}
+      </Card>
+      <div style={{ height: 14 }} />
       <Card title="Dispersion per operation" actions={<label className="check small"><input type="checkbox" checked={onlyUnexplained} onChange={e => setOnly(e.target.checked)} />Only with spikes</label>}>
         <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={id => open(id)} /></ChartFrame>
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Operation statistics" flush>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th className="num">N</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">Min</th><th className="num">Max</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Flags</th><th>Manual LRT</th></tr></thead><tbody>
+      <Card title="Operation statistics (editable baseline)" flush>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th /></tr></thead><tbody>
           {sortedOps(project).filter(o => o.scope === 'cyclic').map(op => {
             const s = a.ops[op.id];
-            return <tr key={op.id}><td>{op.name}</td><td className="num">{s?.n ?? 0}</td><td className="num"><b>{fmt(s?.lrt ?? 0)}</b></td><td className="num">{fmt(s?.mean ?? 0)}</td><td className="num">{fmt(s?.min ?? 0)}</td><td className="num">{fmt(s?.max ?? 0)}</td>
+            return <tr key={op.id}><td>{op.name}</td>
+              <td><select aria-label={`Category ${op.name}`} value={op.category} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, category: e.target.value as Category } : x)) }))}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">MUDA</option><option value="MACHINE">MACHINE</option></select></td>
+              <td className="num">{s?.n ?? 0}</td><td className="num"><b>{fmt(s?.lrt ?? 0)}</b></td><td className="num">{fmt(s?.mean ?? 0)}</td>
               <td className="num">{(s?.cv ?? 0).toFixed(1)}</td><td className="num">{fmt(s?.meanExcess ?? 0)}</td>
-              <td>{s?.lowRepeatability ? <span className="badge warn">low repeat.</span> : null}{s?.manualOverride ? <span className="badge">manual</span> : null}</td>
-              <td><input type="number" min={0} style={{ width: 70 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td></tr>;
+              <td><input type="number" min={0} style={{ width: 70 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td>
+              <td><button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: +(s?.meanExcess ?? 1).toFixed(1) })}>+ PDCA</button></td></tr>;
           })}
         </tbody></table></div>
       </Card>
@@ -65,10 +109,10 @@ export function VariationsMudasView() {
         </div>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title={`Kaizen action plan (${a.kaizen.length})`} flush>
+      <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>
         {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen"><thead><tr><th>Operation</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
           {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
-            <td>{k.observationId ? <button className="btn sm" onClick={() => open(k.observationId!)}>▶</button> : null}</td></tr>)}
+            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => open(k.observationId!)}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1) })}>+ PDCA</button></div></td></tr>)}
         </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
       </Card>
     </div>

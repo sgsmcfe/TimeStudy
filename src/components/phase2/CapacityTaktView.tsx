@@ -2,30 +2,75 @@ import { useMemo } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Seg, pageTitle, NumField } from '../common';
-import { computeCapacity, computeTakt, demandPerWeek, netShiftMin } from '../../engine/capacity';
-import { computeYamazumi } from '../../engine/yamazumi';
+import { computeCapacity, computeTakt, computeShiftModulatedCapacity, demandPerWeek, netShiftMin, shiftsPerDayForRegime, type ShiftSpec } from '../../engine/capacity';
+import { computeYamazumi, evaluateScenario } from '../../engine/yamazumi';
 import { fmtInt } from '../../engine/timeFormat';
 import type { TaktConfig, RegimeId } from '../../types/domain';
 import { DEFAULT_REGIMES } from '../../data/defaults';
+
+const SHIFT_NAMES = ['Shift 1 (Morning)', 'Shift 2 (Afternoon)', 'Shift 3 (Night)'];
 
 export function CapacityTaktView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const t = project.takt;
+  const sim = project.kaizen.active;
   const up = (patch: Partial<TaktConfig>) => store.commit(p => ({ ...p, takt: { ...p.takt, ...patch } }), `takt:${Object.keys(patch).join()}`);
   const takt = computeTakt(t);
-  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
-  const yamFuture = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
-  const cap = useMemo(() => computeCapacity(t, yam.kpis.bottleneckSec), [t, yam]);
-  const capF = useMemo(() => computeCapacity(t, yamFuture.kpis.bottleneckSec), [t, yamFuture]);
+  const yamCur = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
+  const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
+  const baseYam = sim ? yamFut : yamCur;
+  const cap = useMemo(() => computeCapacity(t, baseYam.kpis.bottleneckSec), [t, baseYam]);
+  const capF = useMemo(() => computeCapacity(t, yamFut.kpis.bottleneckSec), [t, yamFut]);
+
+  // Build selectable Yamazumi scenarios for per-shift modulation
+  const scenarioChoices = useMemo(() => {
+    const list: { id: string; spec: ShiftSpec }[] = [
+      { id: '__current', spec: { cycleSec: yamCur.kpis.bottleneckSec, operators: project.operators.length, label: `Current (${project.operators.length} ops · ${fmt(yamCur.kpis.bottleneckSec)})` } },
+      { id: '__future', spec: { cycleSec: yamFut.kpis.bottleneckSec, operators: yamFut.bars.filter(b => b.kind !== 'support' && b.total > 0).length, label: `Base Future (${fmt(yamFut.kpis.bottleneckSec)})` } },
+    ];
+    for (const sc of project.kaizen.scenarios ?? []) {
+      const ev = evaluateScenario(project, sc, { metric: 'lrt', includeOffCycle: true }, a);
+      list.push({ id: sc.id, spec: { cycleSec: ev.yam.kpis.bottleneckSec, operators: sc.operatorCount, label: `${sc.name} (${fmt(ev.yam.kpis.bottleneckSec)})` } });
+    }
+    return list;
+  }, [project, yamCur, yamFut, a, fmt]);
+
+  const choiceMap = useMemo(() => new Map(scenarioChoices.map(c => [c.id, c.spec])), [scenarioChoices]);
+  const defaultChoiceId = sim ? '__future' : '__current';
+
+  const specsByRegime = useMemo(() => {
+    const map: Record<string, ShiftSpec[]> = {};
+    for (const r of t.regimes) {
+      const spd = shiftsPerDayForRegime(r);
+      const saved = project.kaizen.shiftScenarios?.[r.id] ?? [];
+      map[r.id] = Array.from({ length: spd }, (_, idx) => {
+        const cid = saved[idx] ?? saved[0] ?? defaultChoiceId;
+        return choiceMap.get(cid) ?? choiceMap.get(defaultChoiceId)!;
+      });
+    }
+    return map;
+  }, [t.regimes, project.kaizen.shiftScenarios, choiceMap, defaultChoiceId]);
+
+  const modulated = useMemo(() => computeShiftModulatedCapacity(t, specsByRegime), [t, specsByRegime]);
+
+  const setShiftScenario = (regimeId: RegimeId, shiftIdx: number, scenarioId: string, spd: number) => {
+    store.commit(p => {
+      const prev = p.kaizen.shiftScenarios?.[regimeId] ?? Array.from({ length: spd }, () => defaultChoiceId);
+      const next = Array.from({ length: spd }, (_, i) => (i === shiftIdx ? scenarioId : (prev[i] ?? defaultChoiceId)));
+      return { ...p, kaizen: { ...p.kaizen, shiftScenarios: { ...(p.kaizen.shiftScenarios ?? {}), [regimeId]: next } } };
+    });
+  };
+
   const statusBadge = (s: string) => <span className={`badge ${s === 'meets' ? 'good' : s === 'near' ? 'warn' : s === 'over' ? 'bad' : ''}`}>{s === 'meets' ? 'meets demand' : s === 'near' ? 'near limit' : s === 'over' ? 'over capacity' : 'n/a'}</span>;
-  const maxWeekly = Math.max(1, cap.demandPerWeek, ...cap.rows.map(r => r.weeklyNet));
+  const maxWeekly = Math.max(1, cap.demandPerWeek, ...modulated.map(r => r.weeklyNet));
+
   return (
     <div id="view-capacity">
-      {pageTitle('Takt & Capacity', 'Takt time from customer demand, capacity per shift and extrapolation to 1×8, 2×8, 3×8, 4×8 and 5×8 regimes')}
+      {pageTitle('Takt & Capacity', 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes')}
       <div className="kpis">
         <Kpi id="kpi-takt" label="Takt time" value={takt.valid ? fmt(takt.taktSec) : '—'} sub={`target cycle ${fmt(takt.targetCycleSec)} (${t.targetCyclePct}%)`} />
-        <Kpi label="Bottleneck (LRT)" value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
+        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && baseYam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
         <Kpi label="Net shift time" value={`${netShiftMin(t)} min`} />
         <Kpi label="Demand / week" value={fmtInt(demandPerWeek(t))} />
         <Kpi label="Minimum regime" value={cap.minRegime?.label ?? 'none sufficient'} tone={cap.minRegime ? 'good' : 'bad'} />
@@ -59,7 +104,57 @@ export function CapacityTaktView() {
         </Card>
       </div>
       <div style={{ height: 14 }} />
-      <Card title={`Capacity at bottleneck ${fmt(cap.cycleSec)} (OEE ${t.oeePct}%)`} flush>
+      <Card title="Shift-Modulated Staffing & Capacity (choose Yamazumi scenario per shift)" id="card-shift-modulated" actions={
+        <button className="btn sm" onClick={() => store.setView('yamazumi')}>Manage Yamazumi scenarios ({(project.kaizen.scenarios ?? []).length}) →</button>
+      } flush>
+        <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}>
+          <table className="t" id="table-modulated-capacity">
+            <thead><tr><th>Regime</th><th>Scenario per shift (Morning / Afternoon / Night)</th><th className="num">Ops / day</th><th className="num">Pcs / day</th><th className="num">Pcs / week</th><th className="num">Pcs / year</th><th className="num">Util.</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {modulated.map(m => {
+                const saved = project.kaizen.shiftScenarios?.[m.regime.id] ?? [];
+                return (
+                  <tr key={m.regime.id} className={m.regime.id === t.activeRegime ? 'sel' : ''}>
+                    <td><b>{m.regime.label}</b></td>
+                    <td style={{ whiteSpace: 'normal' }}>
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        {Array.from({ length: m.shiftsPerDay }, (_, idx) => {
+                          const val = saved[idx] ?? saved[0] ?? defaultChoiceId;
+                          return (
+                            <label key={idx} className="row small" style={{ gap: 4 }}>
+                              <span className="faint">{SHIFT_NAMES[idx]?.split(' ')[0] ?? `S${idx + 1}`}{idx + 1}:</span>
+                              <select aria-label={`${m.regime.label} shift ${idx + 1} scenario`} data-shift-scenario={`${m.regime.id}:${idx}`} value={choiceMap.has(val) ? val : defaultChoiceId}
+                                onChange={e => setShiftScenario(m.regime.id, idx, e.target.value, m.shiftsPerDay)}>
+                                {scenarioChoices.map(c => <option key={c.id} value={c.id}>{c.spec.label}</option>)}
+                              </select>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td className="num"><b>{m.operatorsPerDay}</b></td>
+                    <td className="num">{fmtInt(m.perDayNet)}</td>
+                    <td className="num"><b>{fmtInt(m.weeklyNet)}</b></td>
+                    <td className="num">{fmtInt(m.annualNet)}</td>
+                    <td className="num">{Number.isFinite(m.utilizationPct) ? `${m.utilizationPct.toFixed(0)}%` : '—'}</td>
+                    <td>{statusBadge(m.status)}</td>
+                    <td>
+                      {m.status === 'over' ? (
+                        <button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({
+                          title: `Close capacity gap on ${m.regime.label} (${m.utilizationPct.toFixed(0)}% util.)`,
+                          source: 'capacity', reductionMode: 'sec', reductionValue: 2,
+                        })}>+ PDCA</button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div style={{ height: 14 }} />
+      <Card title={`Standard capacity at bottleneck ${fmt(cap.cycleSec)} (OEE ${t.oeePct}%)`} flush>
         <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}><table className="t" id="table-capacity"><thead><tr><th>Regime</th><th className="num">Pcs / hour (net)</th><th className="num">Pcs / shift (theo.)</th><th className="num">Pcs / shift (net)</th><th className="num">Pcs / week (net)</th><th className="num">Pcs / month</th><th className="num">Pcs / year</th><th className="num">Utilization</th><th>Status</th><th className="num">Future-state / week</th></tr></thead><tbody>
           {cap.rows.map((r, i) => <tr key={r.regime.id} className={r.regime.id === t.activeRegime ? 'sel' : ''}><td><b>{r.regime.label}</b></td>
             <td className="num">{fmtInt(r.perHourNet)}</td><td className="num">{fmtInt(r.perShiftTheo)}</td><td className="num">{fmtInt(r.perShiftNet)}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num">{fmtInt(r.monthlyNet)}</td><td className="num">{fmtInt(r.annualNet)}</td>
@@ -67,10 +162,10 @@ export function CapacityTaktView() {
         </tbody></table></div>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Weekly capacity vs demand">
+      <Card title="Weekly capacity (shift-modulated) vs demand">
         <ChartFrame name="capacity-vs-demand">
           <svg className="chart" viewBox="0 0 800 260" id="chart-capacity">
-            {cap.rows.map((r, i) => {
+            {modulated.map((r, i) => {
               const x = 70 + i * 140; const h = (r.weeklyNet / maxWeekly) * 180;
               return <g key={r.regime.id}><rect x={x} y={210 - h} width={80} height={h} fill={r.status === 'meets' ? 'var(--va)' : r.status === 'near' ? 'var(--nnva)' : 'var(--muda)'} opacity={0.85} />
                 <text x={x + 40} y={205 - h} textAnchor="middle">{fmtInt(r.weeklyNet)}</text><text x={x + 40} y={228} textAnchor="middle">{r.regime.label}</text></g>;

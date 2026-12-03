@@ -235,10 +235,37 @@ export function YamazumiView() {
               <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label="Eliminate Muda operations" />
               <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label="Eliminate variation (LRT only)" />
             </div>
+            {!activeScenario && project.stations.length ? (
+              <div className="row wrap" id="parallel-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, marginBottom: 10 }}>
+                <span className="small muted"><b>Duplicate station (parallel, linked ops):</b></span>
+                {project.stations.map(st => {
+                  const n = Math.max(1, Math.floor(k.stationParallel?.[st.id] ?? 1));
+                  return (
+                    <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border)' }}>
+                      <span className="dot" style={{ background: st.color }} />
+                      <span>{st.code}</span>
+                      <select aria-label={`Parallel count ${st.name}`} data-parallel-station={st.id} value={n} style={{ padding: '1px 4px' }}
+                        onChange={e => {
+                          const v = Math.max(1, Number(e.target.value) || 1);
+                          setK(kz => {
+                            const sp = { ...(kz.stationParallel ?? {}) };
+                            if (v <= 1) delete sp[st.id]; else sp[st.id] = v;
+                            return { ...kz, stationParallel: sp };
+                          });
+                        }}>
+                        {[1, 2, 3, 4].map(x => <option key={x} value={x}>×{x}</option>)}
+                      </select>
+                      {n > 1 ? <button type="button" className="btn sm ghost" title="Add PDCA action for this parallel station"
+                        onClick={() => store.addPdcaAction({ title: `Duplicate station ${st.name} (×${n} parallel)`, source: 'yamazumi', reductionMode: 'sec', reductionValue: 0, note: `Balance load with ×${n} identical ${st.name} stations` })}>+ PDCA</button> : null}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
               <thead><tr>
-                <th>Operation</th><th className="num">Before</th><th className="num">NVA</th><th className="num">After</th><th className="num">Δ Gain</th>
-                <th className="num">Reduce (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split between 2 {activeScenario || view === 'operator' ? 'operators' : 'stations'}</th>
+                <th>Operation</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
+                <th className="num" title="Applies strictly to the Muda / NVA portion of the operation">Reduce Muda (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split into 2 tasks</th>
               </tr></thead>
               <tbody>
                 {previews.map(({ op, p }) => {
@@ -248,11 +275,13 @@ export function YamazumiView() {
                   const effectiveKey = activeScenario ? curKey : (k.moves[op.id] ?? curKey);
                   const split = activeScenario ? activeScenario.splits?.[op.id] : k.splits?.[op.id];
                   const otherBars = barOptions.filter(b => b.id !== effectiveKey);
+                  const isVa = op.scope === 'cyclic' && op.category === 'VA';
                   return (
                     <tr key={op.id}>
                       <td>
                         <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>{op.scope === 'off_cycle' ? 'OFF' : op.category}</span>{' '}
                         {op.name}
+                        {op.maskedByMachineOpId ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">masked</span> : null}
                       </td>
                       <td className="num">{fmt(p.beforeSec)}</td>
                       <td className="num" style={{ color: p.nvaSec > 0 ? 'var(--warn)' : undefined }}>{fmt(p.nvaSec)}</td>
@@ -260,6 +289,7 @@ export function YamazumiView() {
                       <td className="num" style={{ color: p.gainSec > 0 ? 'var(--ok)' : 'var(--text-3)' }}>{p.gainSec > 0 ? `-${fmt(p.gainSec)}` : '—'}</td>
                       <td className="num">
                         <input type="number" min={0} max={100} style={{ width: 58 }} aria-label={`Reduce % ${op.name}`} data-kaizen-pct={op.id} placeholder="0"
+                          title={isVa ? 'Reduces ONLY the Muda/variation portion (pure VA untouched)' : 'Reduces the non-VA duration'}
                           value={k.reductionPct?.[op.id] ?? ''}
                           onChange={e => setK(kz => {
                             const r = { ...(kz.reductionPct ?? {}) };
@@ -284,20 +314,33 @@ export function YamazumiView() {
                       </td>
                       <td>
                         {split ? (
-                          <div className="row" style={{ gap: 4 }}>
-                            <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setOpSplit(op.id, { ...split, targetBar: e.target.value })}>
-                              {otherBars.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                            </select>
-                            <input type="number" min={1} max={99} style={{ width: 48 }} aria-label={`Split % ${op.name}`} value={split.secondPct}
-                              onChange={e => setOpSplit(op.id, { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) })} />
-                            <span className="small muted">%</span>
-                            <button type="button" className="btn sm" data-split-pdca={op.id} title="Create a PDCA action for this split"
-                              onClick={() => addPdcaAction({ title: `Split "${op.name}" (${split.secondPct}% → ${barName(split.targetBar)})`, operationIds: [op.id], reductionMode: 'sec', reductionValue: 0, note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}` })}>+ PDCA</button>
-                            <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setOpSplit(op.id, undefined)}>✕</button>
+                          <div className="col" style={{ gap: 4 }}>
+                            <div className="row" style={{ gap: 4 }}>
+                              <input type="text" style={{ width: 105 }} aria-label={`Task 1 name ${op.name}`} value={split.part1Name ?? `${op.name} (1/2)`}
+                                onChange={e => setOpSplit(op.id, { ...split, part1Name: e.target.value })} />
+                              <span className="small muted">{100 - split.secondPct}%</span>
+                            </div>
+                            <div className="row" style={{ gap: 4 }}>
+                              <input type="text" style={{ width: 105 }} aria-label={`Task 2 name ${op.name}`} value={split.part2Name ?? `${op.name} (2/2)`}
+                                onChange={e => setOpSplit(op.id, { ...split, part2Name: e.target.value })} />
+                              <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setOpSplit(op.id, { ...split, targetBar: e.target.value })}>
+                                {otherBars.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                              </select>
+                              <input type="number" min={1} max={99} style={{ width: 46 }} aria-label={`Split % ${op.name}`} value={split.secondPct}
+                                onChange={e => setOpSplit(op.id, { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) })} />
+                              <span className="small muted">%</span>
+                              <button type="button" className="btn sm" data-split-pdca={op.id} title="Create a PDCA action for this split"
+                                onClick={() => store.addPdcaAction({ title: `Split "${op.name}" → "${split.part1Name || 'Part 1'}" + "${split.part2Name || 'Part 2'}" (${split.secondPct}% → ${barName(split.targetBar)})`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'sec', reductionValue: 0, note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}` })}>+ PDCA</button>
+                              <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setOpSplit(op.id, undefined)}>✕</button>
+                            </div>
                           </div>
                         ) : (
-                          <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
-                            onClick={() => setOpSplit(op.id, { targetBar: otherBars[0]!.id, secondPct: 50 })}>✂ Split</button>
+                          <div className="row" style={{ gap: 4 }}>
+                            <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
+                              onClick={() => setOpSplit(op.id, { part1Name: `${op.name} — Part 1`, part2Name: `${op.name} — Part 2`, targetBar: otherBars[0]!.id, secondPct: 50 })}>✂ Split 2 tasks</button>
+                            <button type="button" className="btn sm ghost" title="Add PDCA action for this operation"
+                              onClick={() => store.addPdcaAction({ title: `Improve "${op.name}"`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'pct', reductionValue: 30 })}>+ PDCA</button>
+                          </div>
                         )}
                       </td>
                     </tr>

@@ -12,19 +12,20 @@ import { fmtInt } from '../../engine/timeFormat';
 export function ExecutiveOverview() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
+  const sim = project.kaizen.active;
   const takt = computeTakt(project.takt);
-  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
+  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: sim }, a), [project, sim, a]);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
-  const vsm = useMemo(() => computeVsm(project, 'takt', a), [project, a]);
+  const vsm = useMemo(() => computeVsm(project, 'takt', a, { future: sim }), [project, sim, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec), [project.takt, yam]);
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   return (
     <div id="view-overview">
-      {pageTitle(`Executive Overview — ${project.name}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations`)}
+      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)`)}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
-        <Kpi id="kpi-bottleneck" label="Bottleneck" value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
+        <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
         <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />
         <Kpi label="Headcount" value={`${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}`} />
         <Kpi label="Lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />

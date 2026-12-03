@@ -134,6 +134,31 @@ describe('Yamazumi', () => {
     expect(evals[0]!.yam.bars.length).toBe(1);
     expect(evals[3]!.yam.bars.length).toBe(4);
   });
+  it('Muda-only % reduction leaves pure VA untouched and only reduces variation/NVA; masked op & parallel station x2 propagate', () => {
+    const p = small();
+    // Add variation on VA op (10, 10, 14 => LRT=10, meanExcess=4/3)
+    p.observations.push(obs('v3', 'va', 'o1', 40, 54, { stationId: 's1', mudaTagIds: ['muda-motion'] }));
+    // Mark 'nn' (5s on s2) as masked during 'mach' (12s on s2)
+    p.operations.find(o => o.id === 'nn')!.maskedByMachineOpId = 'mach';
+    p.kaizen = {
+      active: true, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {},
+      reductionPct: { va: 50, nn: 50 },
+      stationParallel: { s1: 2 },
+    };
+    const a = analyze(p);
+    // For VA with metric 'lrt_var': base VA (10s) stays 10s, variation (4/3) halved to 2/3
+    const vaPrev = computeOpKaizen(p, p.operations.find(o => o.id === 'va')!, 'lrt_var', a, true);
+    expect(vaPrev.afterBase).toBeCloseTo(10, 6);
+    expect(vaPrev.afterVariation).toBeCloseTo((4 / 3) * 0.5, 6);
+
+    // Station view: s1 is x2 parallel => (10 + 3) / 2 = 6.5s; s2 has mach=12s and masked nn=2.5s => total s2 stays 12s!
+    const stYam = computeYamazumi(p, { view: 'station', metric: 'lrt', includeOffCycle: false, showMachine: true, future: true }, a);
+    const s1 = stYam.bars.find(b => b.key === 's1')!;
+    const s2 = stYam.bars.find(b => b.key === 's2')!;
+    expect(s1.label).toContain('×2');
+    expect(s1.total).toBeCloseTo(6.5, 6);
+    expect(s2.total).toBeCloseTo(12, 6);
+  });
 });
 
 describe('Gantt', () => {

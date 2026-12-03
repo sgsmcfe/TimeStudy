@@ -272,13 +272,21 @@ describe('Phase 1 capture & workspace workflows', () => {
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
-  it('navigates all 8 views without crashing and toggles theme, unit, sidebar, and A3 mode', () => {
+  it('navigates all 9 views without crashing and toggles theme, unit, sidebar, simulation mode, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'exports'] as const;
+    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'exports'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
       expect(container.querySelector(`#view-${v}`)).not.toBeNull();
     }
+
+    // Global Measured vs Simulation mode banner
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+    expect(container.querySelector('#sim-banner')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    expect(store.state.project.kaizen.active).toBe(false);
+    expect(container.querySelector('#sim-banner')).toBeNull();
 
     // A3 presentation mode
     fireEvent.click(container.querySelector('#btn-a3')!);

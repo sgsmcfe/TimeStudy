@@ -120,6 +120,10 @@ try {
   if (capRows !== 5) throw new Error(`Expected 5 shift regimes, got ${capRows}`);
   await page.screenshot({ path: path.join(SHOTS, '08-capacity.png') });
 
+  // 8b. PDCA & Action Plan
+  await page.click('#nav-pdca');
+  await page.waitForSelector('#view-pdca');
+
   // 9. Exports: verify Excel .xlsx download
   await page.click('#nav-exports');
   await page.waitForSelector('#view-exports');

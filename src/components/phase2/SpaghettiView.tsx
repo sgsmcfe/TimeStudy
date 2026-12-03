@@ -126,8 +126,9 @@ export function SpaghettiView() {
       <div style={{ height: 14 }} />
       <div className="grid2">
         <Card title="Top corridors" flush>
-          <div className="tablewrap" style={{ border: 0 }}><table className="t"><thead><tr><th>Between</th><th className="num">Trips</th><th className="num">Distance ({unit})</th></tr></thead><tbody>
-            {res.corridors.slice(0, 12).map(c => <tr key={`${c.a}|${c.b}`}><td>{res.nodeLabels[c.a] ?? c.a} ↔ {res.nodeLabels[c.b] ?? c.b}</td><td className="num">{c.trips}</td><td className="num">{conv(c.meters).toFixed(1)}</td></tr>)}
+          <div className="tablewrap" style={{ border: 0 }}><table className="t"><thead><tr><th>Between</th><th className="num">Trips</th><th className="num">Distance ({unit})</th><th /></tr></thead><tbody>
+            {res.corridors.slice(0, 12).map(c => <tr key={`${c.a}|${c.b}`}><td>{res.nodeLabels[c.a] ?? c.a} ↔ {res.nodeLabels[c.b] ?? c.b}</td><td className="num">{c.trips}</td><td className="num">{conv(c.meters).toFixed(1)}</td>
+              <td><button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({ title: `Reduce walking ${res.nodeLabels[c.a] ?? c.a} ↔ ${res.nodeLabels[c.b] ?? c.b} (${conv(c.meters).toFixed(1)} ${unit})`, source: 'spaghetti', mudaTagId: 'muda-motion', reductionMode: 'sec', reductionValue: 1 })}>+ PDCA</button></td></tr>)}
           </tbody></table></div>
         </Card>
         <Card title="Per operator (per piece)" flush>

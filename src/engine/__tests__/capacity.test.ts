@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeTakt, computeCapacity, netShiftSec, demandPerWeek, demandPerShift } from '../capacity';
+import { computeTakt, computeCapacity, computeShiftModulatedCapacity, shiftsPerDayForRegime, netShiftSec, demandPerWeek, demandPerShift } from '../capacity';
 import { defaultTakt } from '../../data/defaults';
 
 const t = () => defaultTakt();
@@ -71,4 +71,22 @@ describe('Capacity extrapolation 1×8 … 5×8', () => {
     const cfg = t(); cfg.regimes = [{ id: '1x8', label: 'custom', shiftsPerWeek: 7, daysPerWeek: 5 }]; cfg.activeRegime = '1x8';
     expect(computeCapacity(cfg, 27).rows[0]!.weeklyNet).toBeCloseTo(850 * 7, 6);
   });
+
+  it('shift-modulated capacity combines different Yamazumi scenarios per shift of day', () => {
+    const cfg = { ...t(), oeePct: 100, customerDemand: 10000 }; // netShiftSec = 27000
+    expect(shiftsPerDayForRegime(cfg.regimes.find(r => r.id === '3x8_5d')!)).toBe(3);
+    const rows = computeShiftModulatedCapacity(cfg, {
+      '3x8_5d': [
+        { operators: 3, cycleSec: 20, label: '3 ops' }, // 1350 pcs
+        { operators: 2, cycleSec: 30, label: '2 ops' }, // 900 pcs
+        { operators: 1, cycleSec: 60, label: '1 op' },  // 450 pcs
+      ],
+    });
+    const r3 = rows.find(r => r.regime.id === '3x8_5d')!;
+    expect(r3.perDayNet).toBeCloseTo(1350 + 900 + 450, 6); // 2700 pcs/day
+    expect(r3.weeklyNet).toBeCloseTo(2700 * 5, 6); // 13500 pcs/week
+    expect(r3.operatorsPerDay).toBe(6); // 3 + 2 + 1
+    expect(r3.status).toBe('meets');
+  });
 });
+

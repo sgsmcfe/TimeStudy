@@ -16,8 +16,9 @@ export function GanttView() {
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
 
+  const sim = project.kaizen.active;
   const obsLanes = useMemo(() => observedGantt(project, { videoId, group }), [project, videoId, group]);
-  const sw = useMemo(() => standardGantt(project, swGroup, a), [project, swGroup, a]);
+  const sw = useMemo(() => standardGantt(project, swGroup, a, { future: sim }), [project, swGroup, a, sim]);
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
   const from = Math.min(win.from, Math.max(0, maxT - 5)); const to = Math.min(maxT, from + Math.max(5, win.len));
   const lanesA: GLane[] = obsLanes.map(l => {
@@ -31,7 +32,7 @@ export function GanttView() {
   });
   const lanesB: GLane[] = sw.lanes.map(l => ({
     key: l.key, label: l.label, suffix: fmt(l.totalSec + l.offCycleSec),
-    bars: [...l.items.map(i => ({ start: i.start, end: i.end, label: opName(i.operationId), color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine })),
+    bars: [...l.items.map(i => ({ start: i.start, end: i.end, label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}`, color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked })),
       ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : [])],
   }));
   const swMax = Math.max(sw.taktSec, ...sw.lanes.map(l => l.totalSec + l.offCycleSec), 1) * 1.08;
@@ -41,7 +42,7 @@ export function GanttView() {
       {pageTitle('Gantt & Standard Work Combination Table', 'Observed real-time sequence (A) and standard cycle built from LRT (B)')}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
-        <Kpi label="Longest standard cycle" value={fmt(sw.maxSec)} tone={sw.maxSec > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} />
+        <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(sw.maxSec)} tone={sw.maxSec > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} />
         <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
         <Kpi label="Observed lanes" value={obsLanes.length} />
       </div>
@@ -53,11 +54,14 @@ export function GanttView() {
         <button className="btn sm" onClick={() => setWin({ from: 0, len: maxT })}>Full</button>
       </div>}>
         <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} onMoveBar={(id, ns) => store.moveObs(id, ns)} /></ChartFrame>
-        <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
+        <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine / Masked (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
         <p className="small faint">Tip: drag any bar horizontally to reposition it in time (Ctrl+Z to undo), or click a bar to replay its clip and tag a Muda.</p>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="B · Standard cycle (SWCT) vs takt" actions={<Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />}>
+      <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row">
+        <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
+        {over > 0 ? <button className="btn sm" onClick={() => store.addPdcaAction({ title: `Balance ${over} SWCT lane(s) over takt`, source: 'gantt', reductionMode: 'sec', reductionValue: +(sw.maxSec - sw.taktSec).toFixed(1) })}>+ PDCA</button> : null}
+      </div>}>
         <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
         <p className="small faint">Machine time starts with the previous manual step and is shown dashed (masked). Off-cycle tasks are amortized per piece.</p>
       </Card>

@@ -72,3 +72,53 @@ export function computeCapacity(t: TaktConfig, bottleneckSec: number): CapacityR
   const minRegime = valid ? rows.find(r => r.utilizationPct <= 100 && r.weeklyNet > 0)?.regime : undefined;
   return { cycleSec: ct, valid, rows, minRegime, demandPerWeek: dwk };
 }
+
+export const shiftsPerDayForRegime = (r: ShiftRegime) => Math.max(1, Math.round(r.shiftsPerWeek / Math.max(1, r.daysPerWeek)));
+
+export interface ShiftSpec { cycleSec: number; operators: number; label: string; }
+export interface ModulatedRegimeRow {
+  regime: ShiftRegime;
+  shiftsPerDay: number;
+  shifts: (ShiftSpec & { perShiftNet: number })[];
+  perDayNet: number;
+  weeklyNet: number;
+  monthlyNet: number;
+  annualNet: number;
+  operatorsPerDay: number;
+  utilizationPct: number;
+  status: 'meets' | 'near' | 'over' | 'n/a';
+}
+
+/**
+ * Compute multi-shift capacity when each shift of the day (Morning / Afternoon / Night)
+ * can run a different Yamazumi staffing scenario (different operator count & bottleneck cycle).
+ */
+export function computeShiftModulatedCapacity(
+  t: TaktConfig,
+  specsByRegime: Record<string, ShiftSpec[]>,
+): ModulatedRegimeRow[] {
+  const nss = netShiftSec(t);
+  const oee = oeeFactor(t);
+  const weeks = Math.max(1, safe(t.workingWeeksPerYear, 47));
+  const dWeek = demandPerWeek(t);
+
+  return [...t.regimes].sort((a, b) => a.shiftsPerWeek - b.shiftsPerWeek).map(regime => {
+    const spd = shiftsPerDayForRegime(regime);
+    const rawSpecs = specsByRegime[regime.id] ?? [];
+    const shifts = Array.from({ length: spd }, (_, idx) => {
+      const sp = rawSpecs[idx] ?? rawSpecs[0] ?? { cycleSec: 0, operators: 0, label: 'Default' };
+      const perShiftNet = sp.cycleSec > 0 && nss > 0 ? (nss / sp.cycleSec) * oee : 0;
+      return { ...sp, perShiftNet };
+    });
+    const perDayNet = shifts.reduce((s, x) => s + x.perShiftNet, 0);
+    const effectiveDays = spd > 0 ? regime.shiftsPerWeek / spd : 0;
+    const weeklyNet = perDayNet * effectiveDays;
+    const annualNet = weeklyNet * weeks;
+    const monthlyNet = annualNet / 12;
+    const operatorsPerDay = shifts.reduce((s, x) => s + Math.max(0, x.operators), 0);
+    const utilizationPct = weeklyNet > 0 ? (dWeek / weeklyNet) * 100 : dWeek > 0 ? Infinity : 0;
+    const status: ModulatedRegimeRow['status'] =
+      weeklyNet <= 0 ? 'n/a' : utilizationPct <= 90 + 1e-9 ? 'meets' : utilizationPct <= 100 + 1e-9 ? 'near' : 'over';
+    return { regime, shiftsPerDay: spd, shifts, perDayNet, weeklyNet, monthlyNet, annualNet, operatorsPerDay, utilizationPct: Number.isFinite(utilizationPct) ? utilizationPct : 9999, status };
+  });
+}

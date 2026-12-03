@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Observation, Project, Operation } from '../types/domain';
+import type { Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { emptyProject, uid } from '../data/defaults';
 import { buildDemoProject, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
@@ -11,10 +11,10 @@ import {
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
-export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'exports';
+export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'exports';
 export const VIEW_LABELS: Record<ViewId, string> = {
   phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', yamazumi: 'Yamazumi & Balance',
-  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', exports: 'Exports & Report',
+  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', exports: 'Exports & Report',
 };
 
 export interface PipClip { videoId: string; startSec: number; endSec: number; obsId?: string; }
@@ -422,6 +422,26 @@ export class StudyStore {
     if (sec === undefined || !Number.isFinite(sec) || sec < 0) delete nextDurs[mudaId];
     else nextDurs[mudaId] = Math.min(dur, sec);
     this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: Object.keys(nextDurs).length ? nextDurs : undefined });
+  }
+  /** Trigger a PDCA action from any module (automatically enables Kaizen simulation if enabled). */
+  addPdcaAction(partial: Partial<PdcaAction> = {}, opts?: { openPdca?: boolean }): PdcaAction {
+    const act: PdcaAction = {
+      id: uid('pdca'), title: 'New Kaizen action', phase: 'P', source: 'general', owner: '', dueDate: '',
+      operationIds: [], reductionMode: 'sec', reductionValue: 2, enabled: true, note: '', ...partial,
+    };
+    this.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, pdca: [...(p.kaizen.pdca ?? []), act] } }));
+    this.toast(`PDCA action added: "${act.title}"`);
+    if (opts?.openPdca) this.setView('pdca');
+    return act;
+  }
+  updatePdcaAction(id: string, patch: Partial<PdcaAction>) {
+    this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).map(x => (x.id === id ? { ...x, ...patch } : x)) } }), `pdca:${id}:${Object.keys(patch).join(',')}`);
+  }
+  deletePdcaAction(id: string) {
+    this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).filter(x => x.id !== id) } }));
+  }
+  setSimulationMode(active: boolean) {
+    this.commit(p => ({ ...p, kaizen: { ...p.kaizen, active } }));
   }
   get firstCyclic() { return cyclicOps(this.project)[0]; }
   get demoVideoId() { return DEMO_VIDEO_ID; }

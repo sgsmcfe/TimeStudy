@@ -236,6 +236,14 @@ function OperationEditor({ op }: { op: Operation }) {
         <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
         <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
       </div>
+      {op.scope === 'cyclic' && op.category !== 'MACHINE' ? (
+        <label className="field">Masked during machine op (parallel work)
+          <select aria-label="Masked during machine op" data-op-masked={op.id} value={op.maskedByMachineOpId ?? ''} onChange={e => up({ maskedByMachineOpId: e.target.value || undefined })}>
+            <option value="">— not masked (sequential) —</option>
+            {project.operations.filter(x => x.id !== op.id && x.category === 'MACHINE').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+      ) : null}
       {op.scope === 'off_cycle' ? (
         <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
           <label className="field">Frequency<select value={f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>

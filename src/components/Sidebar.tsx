@@ -2,8 +2,8 @@ import { useStudy } from '../state/StudyContext';
 import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
 
-const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', exports: '📤' };
-const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity'];
+const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', exports: '📤' };
+const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca'];
 
 export function Sidebar() {
   const { project, ui, store } = useStudy();
