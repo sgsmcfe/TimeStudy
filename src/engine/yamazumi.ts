@@ -1,6 +1,7 @@
 import type { Category, KaizenState, Operation, Project, StaffingScenario } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, type Analysis } from './statistics';
 import { computeCapacity, computeTakt } from './capacity';
+import { topologicalSortOps } from './pert';
 import { clamp, EPS } from './timeFormat';
 
 export type YamView = 'operator' | 'station';
@@ -15,9 +16,9 @@ export interface YamOptions {
   /** optional flexible staffing scenario overriding bar count, moves, splits, and takt */
   scenario?: StaffingScenario;
 }
-export interface YamSegment { operationId: string; category: Category | 'OFFCYCLE'; sec: number; label?: string; masked?: boolean; }
+export interface YamSegment { operationId: string; category: Category | 'OFFCYCLE'; sec: number; label?: string; masked?: boolean; shared?: boolean; }
 export interface YamBar {
-  key: string; label: string; kind: 'normal' | 'support' | 'virtual'; parallel?: number;
+  key: string; label: string; kind: 'normal' | 'support' | 'virtual'; parallel?: number; sharedOperators?: string[];
   segments: YamSegment[]; va: number; nnva: number; muda: number; machine: number; offCycle: number; variation: number; total: number; manual: number;
 }
 export interface YamKpis {
@@ -154,8 +155,8 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
   return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec, afterBase, afterVariation, afterSec, gainSec: Math.max(0, beforeSec - afterSec) };
 }
 
-function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: number, variation: number, label?: string, masked?: boolean) {
-  bar.segments.push({ operationId: opId, category: cat, sec: base, ...(label ? { label } : {}), ...(masked ? { masked: true } : {}) });
+function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: number, variation: number, label?: string, masked?: boolean, shared?: boolean) {
+  bar.segments.push({ operationId: opId, category: cat, sec: base, ...(label ? { label } : {}), ...(masked ? { masked: true } : {}), ...(shared ? { shared: true } : {}) });
   if (masked) return; // Masked during machine time on same station: does not add to station cycle total
   if (cat === 'VA') bar.va += base;
   else if (cat === 'NNVA') bar.nnva += base;
@@ -171,6 +172,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const showMachine = opts.showMachine ?? opts.view === 'station';
   const bars = new Map<string, YamBar>();
   const order: string[] = [];
+  const sharedStationMap = new Map(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => [s.id, s.sharedOperatorIds!]));
   const ensure = (key: string, label: string, kind: YamBar['kind'] = 'normal') => {
     if (!bars.has(key)) { bars.set(key, emptyBar(key, label, kind)); order.push(key); } return bars.get(key)!;
   };
@@ -180,7 +182,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   } else if (opts.view === 'operator') {
     project.operators.forEach(o => ensure(o.id, o.name));
   } else {
-    [...project.stations].sort((a, b) => a.order - b.order).forEach(s => ensure(s.id, s.name));
+    [...project.stations].sort((a, b) => a.order - b.order).forEach(s => {
+      const b = ensure(s.id, s.sharedOperatorIds && s.sharedOperatorIds.length >= 2 ? `${s.name} ⇄` : s.name);
+      if (s.sharedOperatorIds && s.sharedOperatorIds.length >= 2) b.sharedOperators = s.sharedOperatorIds;
+    });
   }
   if (!sc) k?.virtualBars.forEach(v => ensure(v.id, v.name, 'virtual'));
 
@@ -229,11 +234,12 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
 
     // Parallel station duplication (linked operations -> divides effective per-piece cycle by N)
     const stId = primaryStation(project, op);
+    const isShared = !!stId && sharedStationMap.has(stId);
     const parKey = opts.view === 'station' && !sc ? key : stId;
     const parallelN = k && parKey ? Math.max(1, Math.floor(k.stationParallel?.[parKey] ?? 1)) : 1;
     if (opts.view === 'station' && !sc && parallelN > 1) {
       bar.parallel = parallelN;
-      bar.label = `${labelFor(key)} (×${parallelN})`;
+      bar.label = `${labelFor(key)}${isShared ? ' ⇄' : ''} (×${parallelN})`;
     }
 
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
@@ -249,19 +255,19 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
       const f2 = clamp(split.secondPct, 1, 99) / 100;
       const f1 = 1 - f2;
-      addToBar(bar, op.id, cat, effBase * f1, effVar * f1, split.part1Name || `${op.name} (1/2)`, false);
+      addToBar(bar, op.id, cat, effBase * f1, effVar * f1, split.part1Name || `${op.name} (1/2)`, false, isShared);
       const bar2 = ensure(split.targetBar, labelFor(split.targetBar), kindFor(split.targetBar));
-      addToBar(bar2, op.id, cat, effBase * f2, effVar * f2, split.part2Name || `${op.name} (2/2)`, false);
+      addToBar(bar2, op.id, cat, effBase * f2, effVar * f2, split.part2Name || `${op.name} (2/2)`, false, isShared);
     } else if (isMaskedOnStation && mInfo) {
       const used = maskedUsedByMachine.get(op.maskedByMachineOpId!) ?? 0;
       const free = Math.max(0, mInfo.sec - used);
       const maskedPart = Math.min(effBase, free);
       const overflowPart = Math.max(0, effBase - maskedPart);
       maskedUsedByMachine.set(op.maskedByMachineOpId!, used + effBase);
-      if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (masked)`, true);
-      if (overflowPart > EPS || effVar > EPS) addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false);
+      if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (masked)`, true, isShared);
+      if (overflowPart > EPS || effVar > EPS) addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false, isShared);
     } else {
-      addToBar(bar, op.id, cat, effBase, effVar);
+      addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
     }
   }
 
@@ -353,7 +359,7 @@ export function balanceSequence(weights: number[], k: number): number[] {
   return out;
 }
 
-/** Generate optimally balanced Shojinka staffing scenarios from 1 up to maxOperators using Kaizen Future times. */
+/** Generate optimally balanced Shojinka staffing scenarios from 1 up to maxOperators using Kaizen Future times (respects PERT precedence order). */
 export function generateStaffingScenarios(
   project: Project,
   maxOperators: number,
@@ -361,8 +367,9 @@ export function generateStaffingScenarios(
   analysis: Analysis = analyze(project),
 ): StaffingScenario[] {
   const showMachine = opts.showMachine ?? false;
-  const ops = [...project.operations]
-    .sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+  const cyclicOrdered = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
+  const offCycleOrdered = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+  const ops = [...cyclicOrdered, ...offCycleOrdered]
     .filter(op => {
       const isOff = op.scope === 'off_cycle';
       if (isOff && !opts.includeOffCycle) return false;
@@ -394,6 +401,59 @@ export function generateStaffingScenarios(
     });
   }
   return out;
+}
+
+/**
+ * Auto-balance operations belonging to Shared / Baton Zone stations (`sharedOperatorIds.length >= 2`):
+ * assigns each shared-station operation (in PERT topological order) to the eligible operator
+ * with the lowest current load (whoever has the most free time ahead).
+ */
+export function autoBalanceSharedZones(
+  project: Project,
+  opts: Pick<YamOptions, 'metric' | 'includeOffCycle'>,
+  analysis: Analysis = analyze(project),
+): Record<string, string> {
+  const moves: Record<string, string> = { ...project.kaizen.moves };
+  const sharedStations = new Map(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => [s.id, s.sharedOperatorIds!]));
+  if (!sharedStations.size) return moves;
+
+  const loads = new Map<string, number>();
+  project.operators.forEach(o => loads.set(o.id, 0));
+
+  const cyclicOrdered = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
+  const offCycleOrdered = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+  const allOps = [...cyclicOrdered, ...offCycleOrdered];
+
+  const sharedOps: { op: Operation; eligible: string[]; dur: number }[] = [];
+  for (const op of allOps) {
+    const isOff = op.scope === 'off_cycle';
+    if (isOff && !opts.includeOffCycle) continue;
+    if (!isOff && op.category === 'MACHINE') continue;
+    if (project.kaizen.eliminateMuda && op.category === 'MUDA' && !isOff) continue;
+    const stId = primaryStation(project, op);
+    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    const dur = computeOpKaizen(project, op, opts.metric, analysis, true).afterSec / par;
+    const eligible = stId ? sharedStations.get(stId) : undefined;
+    if (eligible && eligible.length >= 2) {
+      sharedOps.push({ op, eligible, dur });
+    } else {
+      const opKey = moves[op.id] || primaryOperator(project, op) || UNASSIGNED;
+      loads.set(opKey, (loads.get(opKey) ?? 0) + dur);
+    }
+  }
+
+  for (const { op, eligible, dur } of sharedOps) {
+    // Pick the eligible operator with the lowest accumulated load
+    let best = eligible[0]!;
+    let bestLoad = loads.get(best) ?? 0;
+    for (const eid of eligible) {
+      const l = loads.get(eid) ?? 0;
+      if (l < bestLoad - EPS) { best = eid; bestLoad = l; }
+    }
+    moves[op.id] = best;
+    loads.set(best, bestLoad + dur);
+  }
+  return moves;
 }
 
 export interface ScenarioEval {

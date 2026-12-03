@@ -32,19 +32,36 @@ export function GanttView() {
   });
   const lanesB: GLane[] = sw.lanes.map(l => ({
     key: l.key, label: l.label, suffix: fmt(l.totalSec + l.offCycleSec),
-    bars: [...l.items.map(i => ({ start: i.start, end: i.end, label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}`, color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked })),
-      ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : [])],
+    bars: [
+      ...l.items.flatMap(i => {
+        const list: GLane['bars'] = [];
+        if (i.waitSec && i.waitSec > 0) {
+          list.push({
+            start: i.start - i.waitSec, end: i.start,
+            label: `⏳ Wait for ${i.waitForOpId ? opName(i.waitForOpId) : 'predecessor'} (${fmt(i.waitSec)})`,
+            color: '#f59e0b', dashed: true,
+          });
+        }
+        list.push({
+          start: i.start, end: i.end,
+          label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [📦 ${i.decoupledByBuffer}]` : ''}`,
+          color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked,
+        });
+        return list;
+      }),
+      ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : []),
+    ],
   }));
   const swMax = Math.max(sw.taktSec, ...sw.lanes.map(l => l.totalSec + l.offCycleSec), 1) * 1.08;
   const over = sw.lanes.filter(l => sw.taktSec > 0 && l.totalSec + l.offCycleSec > sw.taktSec).length;
   return (
     <div id="view-gantt">
-      {pageTitle('Gantt & Standard Work Combination Table', 'Observed real-time sequence (A) and standard cycle built from LRT (B)')}
+      {pageTitle('Gantt & Standard Work Combination Table', 'Observed real-time sequence (A) and standard cycle built from LRT with PERT precedence blocking (B)')}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
         <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(sw.maxSec)} tone={sw.maxSec > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} />
         <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
-        <Kpi label="Observed lanes" value={obsLanes.length} />
+        <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : 'No wait'} />
       </div>
       <Card title="A · Observed Gantt (real video time)" actions={<div className="row wrap">
         <select aria-label="Video" value={videoId} onChange={e => setVideoId(e.target.value)}>{project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
@@ -58,12 +75,13 @@ export function GanttView() {
         <p className="small faint">Tip: drag any bar horizontally to reposition it in time (Ctrl+Z to undo), or click a bar to replay its clip and tag a Muda.</p>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row">
+      <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap">
         <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
+        <button className="btn sm" onClick={() => store.setView('pert')}>🕸 Edit PERT links</button>
         {over > 0 ? <button className="btn sm" onClick={() => store.addPdcaAction({ title: `Balance ${over} SWCT lane(s) over takt`, source: 'gantt', reductionMode: 'sec', reductionValue: +(sw.maxSec - sw.taktSec).toFixed(1) })}>+ PDCA</button> : null}
       </div>}>
         <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
-        <p className="small faint">Machine time starts with the previous manual step and is shown dashed (masked). Off-cycle tasks are amortized per piece.</p>
+        <p className="small faint">Machine time &amp; masked manual ops run in parallel (dashed). PERT predecessors block downstream ops (amber ⏳ Wait) unless decoupled by a WIP buffer (📦).</p>
       </Card>
     </div>
   );

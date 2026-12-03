@@ -6,6 +6,7 @@ import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
 import { VariationsMudasView } from './components/phase2/VariationsMudasView';
 import { GanttView } from './components/phase2/GanttView';
+import { PertView } from './components/phase2/PertView';
 import { YamazumiView } from './components/phase2/YamazumiView';
 import { SpaghettiView } from './components/phase2/SpaghettiView';
 import { MiniVsmView } from './components/phase2/MiniVsmView';
@@ -49,6 +50,7 @@ export function App() {
       case 'overview': return <ExecutiveOverview />;
       case 'variations': return <VariationsMudasView />;
       case 'gantt': return <GanttView />;
+      case 'pert': return <PertView />;
       case 'yamazumi': return <YamazumiView />;
       case 'spaghetti': return <SpaghettiView />;
       case 'vsm': return <MiniVsmView />;

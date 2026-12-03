@@ -242,6 +242,8 @@ export function MethodologySettingsView() {
               <div><b>Muda-Only % Reduction:</b> On <code>VA</code> ops, <code>%</code> reduction applies strictly to the variation/Muda part (pure VA base stays intact). On <code>NNVA</code>, <code>MUDA</code> &amp; off-cycle ops, it reduces the full non-VA duration.</div>
               <div><b>Masked Machine Time:</b> Manual ops marked <i>Masked during machine op</i> run inside machine cycle time and contribute <code>max(Machine, Masked)</code> to Station cycle while remaining counted in Operator manual load.</div>
               <div><b>Parallel Stations (×N):</b> Duplicating a station divides effective per-piece cycle time by <code>N</code> across Yamazumi, SWCT Gantt &amp; Mini-VSM with linked operation settings.</div>
+              <div><b>Shared Baton Zone (⇄):</b> A station shared by 2+ eligible operators whose tasks dynamically go to whoever has free time ahead (auto-balanced in PERT order).</div>
+              <div><b>PERT / CPM &amp; Buffer Decoupling:</b> <code>ES(B) = max(EF(A))</code>, <code>Slack = LS − ES</code>; Critical Path = tasks with <code>Slack = 0</code>. A WIP buffer (<code>wipAvg &gt; 0</code>) between <code>A</code> and <code>B</code> lifts steady-state blocking.</div>
               <div><b>Off-Cycle Amortization:</b> <code>every_x_pieces</code> → <code>D / X</code> · <code>per_time_interval</code> → <code>D × Takt / Interval</code> · <code>per_changeover</code> → <code>D / LotSize</code>.</div>
             </div>
             <div className="method-live">

@@ -5,9 +5,10 @@ import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty 
 import { YamazumiChart } from './charts';
 import {
   computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen,
-  generateStaffingScenarios, evaluateScenario, scenarioBarKey,
+  generateStaffingScenarios, evaluateScenario, scenarioBarKey, autoBalanceSharedZones,
   type YamView, type YamMetric, type YamKpis,
 } from '../../engine/yamazumi';
+import { checkPrecedenceViolations } from '../../engine/pert';
 import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
@@ -236,32 +237,93 @@ export function YamazumiView() {
               <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label="Eliminate variation (LRT only)" />
             </div>
             {!activeScenario && project.stations.length ? (
-              <div className="row wrap" id="parallel-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, marginBottom: 10 }}>
-                <span className="small muted"><b>Duplicate station (parallel, linked ops):</b></span>
-                {project.stations.map(st => {
-                  const n = Math.max(1, Math.floor(k.stationParallel?.[st.id] ?? 1));
-                  return (
-                    <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border)' }}>
-                      <span className="dot" style={{ background: st.color }} />
-                      <span>{st.code}</span>
-                      <select aria-label={`Parallel count ${st.name}`} data-parallel-station={st.id} value={n} style={{ padding: '1px 4px' }}
-                        onChange={e => {
-                          const v = Math.max(1, Number(e.target.value) || 1);
-                          setK(kz => {
-                            const sp = { ...(kz.stationParallel ?? {}) };
-                            if (v <= 1) delete sp[st.id]; else sp[st.id] = v;
-                            return { ...kz, stationParallel: sp };
-                          });
-                        }}>
-                        {[1, 2, 3, 4].map(x => <option key={x} value={x}>×{x}</option>)}
-                      </select>
-                      {n > 1 ? <button type="button" className="btn sm ghost" title="Add PDCA action for this parallel station"
-                        onClick={() => store.addPdcaAction({ title: `Duplicate station ${st.name} (×${n} parallel)`, source: 'yamazumi', reductionMode: 'sec', reductionValue: 0, note: `Balance load with ×${n} identical ${st.name} stations` })}>+ PDCA</button> : null}
-                    </span>
-                  );
-                })}
+              <div className="col" style={{ gap: 8, marginBottom: 10 }}>
+                <div className="row wrap" id="parallel-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
+                  <span className="small muted"><b>Duplicate station (parallel, linked ops):</b></span>
+                  {project.stations.map(st => {
+                    const n = Math.max(1, Math.floor(k.stationParallel?.[st.id] ?? 1));
+                    return (
+                      <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border)' }}>
+                        <span className="dot" style={{ background: st.color }} />
+                        <span>{st.code}</span>
+                        <select aria-label={`Parallel count ${st.name}`} data-parallel-station={st.id} value={n} style={{ padding: '1px 4px' }}
+                          onChange={e => {
+                            const v = Math.max(1, Number(e.target.value) || 1);
+                            setK(kz => {
+                              const sp = { ...(kz.stationParallel ?? {}) };
+                              if (v <= 1) delete sp[st.id]; else sp[st.id] = v;
+                              return { ...kz, stationParallel: sp };
+                            });
+                          }}>
+                          {[1, 2, 3, 4].map(x => <option key={x} value={x}>×{x}</option>)}
+                        </select>
+                        {n > 1 ? <button type="button" className="btn sm ghost" title="Add PDCA action for this parallel station"
+                          onClick={() => store.addPdcaAction({ title: `Duplicate station ${st.name} (×${n} parallel)`, source: 'yamazumi', reductionMode: 'sec', reductionValue: 0, note: `Balance load with ×${n} identical ${st.name} stations` })}>+ PDCA</button> : null}
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="row wrap" id="shared-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
+                  <span className="small muted"><b>⇄ Shared Baton Zones (whoever has free time):</b></span>
+                  {project.stations.map(st => {
+                    const shared = st.sharedOperatorIds ?? [];
+                    return (
+                      <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: shared.length >= 2 ? '1px solid var(--accent)' : '1px solid var(--border)' }}>
+                        <span className="dot" style={{ background: st.color }} />
+                        <b>{st.code}</b>
+                        {project.operators.map(o => {
+                          const on = shared.includes(o.id);
+                          return (
+                            <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} data-shared-st={`${st.id}:${o.id}`}
+                              style={{ fontSize: 10.5, padding: '1px 5px' }}
+                              onClick={() => store.commit(p => ({
+                                ...p,
+                                stations: p.stations.map(x => {
+                                  if (x.id !== st.id) return x;
+                                  const cur = x.sharedOperatorIds ?? [];
+                                  const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
+                                  return { ...x, sharedOperatorIds: next.length ? next : undefined };
+                                }),
+                              }))}>
+                              {o.code || o.name.slice(0, 4)}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    );
+                  })}
+                  {project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2) ? (
+                    <button type="button" className="btn sm primary" id="btn-autobalance-shared"
+                      onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceSharedZones(p, { metric, includeOffCycle: off }, a) } }))}>
+                      ⚡ Auto-balance shared zones
+                    </button>
+                  ) : null}
+                </div>
               </div>
             ) : null}
+            {(() => {
+              if (view !== 'operator') return null;
+              const barRank: Record<string, number> = {};
+              if (activeScenario) {
+                for (let i = 1; i <= activeScenario.operatorCount; i++) barRank[scenarioBarKey(i)] = i - 1;
+              } else {
+                project.operators.forEach((o, i) => { barRank[o.id] = i; });
+              }
+              const opToBar: Record<string, string> = {};
+              for (const op of project.operations) {
+                if (op.scope !== 'cyclic') continue;
+                opToBar[op.id] = activeScenario ? (activeScenario.moves[op.id] || scenarioBarKey(1)) : (k.moves[op.id] || primaryOperator(project, op) || '');
+              }
+              const vList = checkPrecedenceViolations(project, opToBar, barRank, barName);
+              if (!vList.length) return null;
+              return (
+                <div id="yam-pert-violations" style={{ background: 'color-mix(in srgb, var(--muda) 10%, var(--panel))', border: '1px solid var(--muda)', borderRadius: 6, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>
+                  <b style={{ color: 'var(--muda)' }}>⛔ PERT Precedence Violation ({vList.length}):</b>{' '}
+                  {vList.map((v, i) => <span key={i}>{i > 0 ? ' · ' : ''}<b>{v.toName}</b> ({v.toBar}) cannot run before <b>{v.fromName}</b> ({v.fromBar})</span>)}{' '}
+                  <button type="button" className="btn sm ghost" onClick={() => store.setView('pert')}>Open PERT →</button>
+                </div>
+              );
+            })()}
             <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
               <thead><tr>
                 <th>Operation</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
@@ -276,12 +338,15 @@ export function YamazumiView() {
                   const split = activeScenario ? activeScenario.splits?.[op.id] : k.splits?.[op.id];
                   const otherBars = barOptions.filter(b => b.id !== effectiveKey);
                   const isVa = op.scope === 'cyclic' && op.category === 'VA';
+                  const stObj = project.stations.find(s => s.id === primaryStation(project, op));
+                  const sharedOps = (stObj?.sharedOperatorIds?.length ?? 0) >= 2 ? stObj!.sharedOperatorIds! : undefined;
                   return (
                     <tr key={op.id}>
                       <td>
                         <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>{op.scope === 'off_cycle' ? 'OFF' : op.category}</span>{' '}
                         {op.name}
                         {op.maskedByMachineOpId ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">masked</span> : null}
+                        {sharedOps ? <span className="badge" style={{ marginLeft: 4, borderColor: 'var(--accent)', color: 'var(--accent)' }} title="Shared Baton Zone station">⇄ Shared</span> : null}
                       </td>
                       <td className="num">{fmt(p.beforeSec)}</td>
                       <td className="num" style={{ color: p.nvaSec > 0 ? 'var(--warn)' : undefined }}>{fmt(p.nvaSec)}</td>
@@ -307,10 +372,24 @@ export function YamazumiView() {
                           })} />
                       </td>
                       <td>
-                        <select aria-label={`Move ${op.name}`} value={activeScenario ? effectiveKey : (k.moves[op.id] ?? '')} onChange={e => assignOp(op.id, e.target.value)}>
-                          {!activeScenario ? <option value="">{barName(curKey)}</option> : null}
-                          {barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                        </select>
+                        <div className="row wrap" style={{ gap: 4 }}>
+                          <select aria-label={`Move ${op.name}`} value={activeScenario ? effectiveKey : (k.moves[op.id] ?? '')} onChange={e => assignOp(op.id, e.target.value)}>
+                            {!activeScenario ? <option value="">{barName(curKey)}</option> : null}
+                            {barOptions.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                          </select>
+                          {!activeScenario && view === 'operator' && sharedOps ? (
+                            sharedOps.map(oid => {
+                              const o = project.operators.find(x => x.id === oid);
+                              if (!o) return null;
+                              return (
+                                <button key={oid} type="button" className={`chip ${effectiveKey === oid ? 'on' : ''}`} style={{ fontSize: 10, padding: '1px 5px' }}
+                                  title={`Hand off to ${o.name}`} onClick={() => assignOp(op.id, oid)}>
+                                  {o.code || o.name.slice(0, 4)}
+                                </button>
+                              );
+                            })
+                          ) : null}
+                        </div>
                       </td>
                       <td>
                         {split ? (

@@ -244,6 +244,26 @@ function OperationEditor({ op }: { op: Operation }) {
           </select>
         </label>
       ) : null}
+      {op.scope === 'cyclic' ? (
+        <div className="col" style={{ gap: 4 }}>
+          <span className="small muted">PERT Predecessors (must finish before this op)</span>
+          <div className="row wrap" style={{ gap: 4 }}>
+            {project.operations.filter(x => x.scope === 'cyclic' && x.id !== op.id).map(pred => {
+              const on = (op.predecessorIds ?? []).includes(pred.id);
+              return (
+                <button key={pred.id} type="button" className={`chip ${on ? 'on' : ''}`} style={{ fontSize: 11, padding: '2px 6px' }}
+                  onClick={() => {
+                    const cur = op.predecessorIds ?? [];
+                    const next = on ? cur.filter(id => id !== pred.id) : [...cur, pred.id];
+                    up({ predecessorIds: next.length ? next : undefined });
+                  }}>
+                  {pred.code || pred.name.slice(0, 14)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       {op.scope === 'off_cycle' ? (
         <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
           <label className="field">Frequency<select value={f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
@@ -279,15 +299,40 @@ function LineSetupTab() {
       ))}
       <div className="row"><input type="text" id="new-operator" className="grow" placeholder="New operator" value={n.operator} onChange={e => setN({ ...n, operator: e.target.value })} /><button className="btn sm" id="btn-add-operator" onClick={() => { store.commit(p => addOperator(p, n.operator).project); setN({ ...n, operator: '' }); }}>＋</button></div>
 
-      <h4>Stations</h4>
-      {project.stations.map(s => (
-        <div key={s.id} className="row">
-          <input type="color" value={s.color} aria-label="Station color" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
-          <input type="text" style={{ width: 60 }} value={s.code} aria-label="Station code" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
-          <input type="text" className="grow" value={s.name} onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
-          <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>
-        </div>
-      ))}
+      <h4>Stations &amp; Shared Baton Zones</h4>
+      {project.stations.map(s => {
+        const shared = s.sharedOperatorIds ?? [];
+        return (
+          <div key={s.id} className="col" style={{ gap: 4, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+            <div className="row">
+              <input type="color" value={s.color} aria-label="Station color" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
+              <input type="text" style={{ width: 60 }} value={s.code} aria-label="Station code" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
+              <input type="text" className="grow" value={s.name} onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
+              <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>
+            </div>
+            <div className="row wrap" style={{ gap: 4, paddingLeft: 4 }}>
+              <span className="small faint">{shared.length >= 2 ? '⇄ Shared Baton Zone:' : 'Share between ops:'}</span>
+              {project.operators.map(o => {
+                const on = shared.includes(o.id);
+                return (
+                  <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} style={{ fontSize: 10.5, padding: '1px 6px' }}
+                    onClick={() => store.commit(p => touch({
+                      ...p,
+                      stations: p.stations.map(x => {
+                        if (x.id !== s.id) return x;
+                        const cur = x.sharedOperatorIds ?? [];
+                        const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
+                        return { ...x, sharedOperatorIds: next.length ? next : undefined };
+                      }),
+                    }))}>
+                    <span className="dot" style={{ background: o.color }} />{o.code || o.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
       <div className="row"><input type="text" id="new-station" className="grow" placeholder="New station" value={n.station} onChange={e => setN({ ...n, station: e.target.value })} /><button className="btn sm" id="btn-add-station" onClick={() => { store.commit(p => addStation(p, n.station).project); setN({ ...n, station: '' }); }}>＋</button></div>
 
       <h4>Locations (racks, tools, QC, supermarket…)</h4>

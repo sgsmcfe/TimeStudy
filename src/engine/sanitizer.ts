@@ -31,10 +31,19 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   };
 
   const videos = dedupe(arr(raw.videos).map(v => ({ id: str(v.id), name: str(v.name, 'Video'), durationSec: Math.max(0, num(v.durationSec, 0)), fileName: str(v.fileName), isSyntheticDemo: v.isSyntheticDemo === true })), 'video');
-  const stations = dedupe(arr(raw.stations).map((s, i) => ({ id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i) })), 'station');
+  const stations = dedupe(arr(raw.stations).map((s, i) => ({
+    id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
+    ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),
+  })), 'station');
   const locations = dedupe(arr(raw.locations).map(l => ({ id: str(l.id), name: str(l.name, 'Location'), code: str(l.code), kind: oneOf(l.kind, ['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'] as const, 'other'), isOffProcess: l.isOffProcess === true, color: str(l.color, '#f59e0b') })), 'location');
   const operators = dedupe(arr(raw.operators).map(o => ({ id: str(o.id), name: str(o.name, 'Operator'), code: str(o.code), color: str(o.color, '#10b981'), role: oneOf(o.role, ['line', 'support'] as const, 'line'), defaultStationId: optStr(o.defaultStationId) })), 'operator');
   const stationIds = new Set(stations.map(s => s.id)); const locIds = new Set(locations.map(s => s.id)); const opIds = new Set(operators.map(s => s.id));
+  stations.forEach(s => {
+    if (s.sharedOperatorIds) {
+      s.sharedOperatorIds = s.sharedOperatorIds.filter(id => opIds.has(id));
+      if (!s.sharedOperatorIds.length) delete s.sharedOperatorIds;
+    }
+  });
   operators.forEach(o => { if (o.defaultStationId && !stationIds.has(o.defaultStationId)) { w(`Operator "${o.name}" referenced a missing station; cleared.`); o.defaultStationId = undefined; } });
 
   let mudaTags = dedupe(arr(raw.mudaTags).map(m => ({ id: str(m.id), name: str(m.name, 'Muda'), color: str(m.color, '#f43f5e'), builtin: m.builtin === true })), 'muda');
@@ -46,6 +55,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     const scope = oneOf(o.scope, ['cyclic', 'off_cycle'] as const, 'cyclic');
     const f = isObj(o.frequencyConfig) ? o.frequencyConfig : undefined;
     const manual = f && typeof f.manualDurationSec === 'number' && Number.isFinite(f.manualDurationSec) && f.manualDurationSec >= 0 ? f.manualDurationSec : undefined;
+    const rawPreds = Array.isArray(o.predecessorIds) ? [...new Set(o.predecessorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] : undefined;
     const op: Operation = {
       id: str(o.id), sequenceOrder: num(o.sequenceOrder, i), name: str(o.name, 'Operation'), code: str(o.code), scope,
       category: oneOf<Category>(o.category, ['VA', 'NNVA', 'MUDA', 'MACHINE'], 'VA'),
@@ -54,6 +64,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       defaultMudaTagIds: cleanMuda(o.defaultMudaTagIds), kaizenNote: str(o.kaizenNote),
       manualLrtOverrideSec: typeof o.manualLrtOverrideSec === 'number' && Number.isFinite(o.manualLrtOverrideSec) && o.manualLrtOverrideSec >= 0 ? o.manualLrtOverrideSec : undefined,
       maskedByMachineOpId: optStr(o.maskedByMachineOpId),
+      ...(rawPreds && rawPreds.length ? { predecessorIds: rawPreds } : {}),
     };
     if (f || scope === 'off_cycle') {
       op.frequencyConfig = { mode: oneOf(f?.mode, ['every_x_pieces', 'per_time_interval', 'per_changeover'] as const, 'every_x_pieces'), piecesInterval: Math.max(1, num(f?.piecesInterval, 1)), timeIntervalSec: Math.max(1, num(f?.timeIntervalSec, 28800)), manualDurationSec: manual, originStationId: optStr(f?.originStationId) };
@@ -65,7 +76,13 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return op;
   }), 'operation');
   const operationIds = new Set(operations.map(o => o.id));
-  operations.forEach(o => { if (o.maskedByMachineOpId && (!operationIds.has(o.maskedByMachineOpId) || o.maskedByMachineOpId === o.id)) o.maskedByMachineOpId = undefined; });
+  operations.forEach(o => {
+    if (o.maskedByMachineOpId && (!operationIds.has(o.maskedByMachineOpId) || o.maskedByMachineOpId === o.id)) o.maskedByMachineOpId = undefined;
+    if (o.predecessorIds) {
+      o.predecessorIds = o.predecessorIds.filter(id => operationIds.has(id) && id !== o.id);
+      if (!o.predecessorIds.length) delete o.predecessorIds;
+    }
+  });
 
   const videoIds = new Set(videos.map(v => v.id));
   const observations: Observation[] = [];

@@ -129,6 +129,13 @@ try {
   await page.waitForSelector('#view-settings');
   await page.screenshot({ path: path.join(SHOTS, '10-settings.png') });
 
+  // 8d. PERT & Precedence
+  await page.click('#nav-pert');
+  await page.waitForSelector('#view-pert');
+  await page.click('#btn-pert-autochain');
+  await page.waitForSelector('#chart-pert');
+  await page.screenshot({ path: path.join(SHOTS, '11-pert.png') });
+
   // 9. Exports: verify Excel .xlsx download
   await page.click('#nav-exports');
   await page.waitForSelector('#view-exports');

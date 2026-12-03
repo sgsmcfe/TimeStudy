@@ -272,13 +272,20 @@ describe('Phase 1 capture & workspace workflows', () => {
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
-  it('navigates all 10 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, and A3 mode', () => {
+  it('navigates all 11 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'settings', 'exports'] as const;
+    const views = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'settings', 'exports'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
       expect(container.querySelector(`#view-${v}`)).not.toBeNull();
     }
+
+    // PERT auto-chain test
+    fireEvent.click(container.querySelector('#nav-pert')!);
+    fireEvent.click(container.querySelector('#btn-pert-autochain')!);
+    expect(store.state.project.operations.some(o => (o.predecessorIds?.length ?? 0) > 0)).toBe(true);
+    fireEvent.click(container.querySelector('#btn-pert-clear')!);
+    expect(store.state.project.operations.every(o => !o.predecessorIds?.length)).toBe(true);
 
     // Methodology Settings preset test
     fireEvent.click(container.querySelector('#nav-settings')!);

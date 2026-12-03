@@ -32,11 +32,12 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
         const segs: ReactNode[] = b.segments.filter(s => !s.masked).map((s, j) => {
           const y0 = y(acc + s.sec); const h = (s.sec / max) * ih; acc += s.sec;
           return (
-            <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill={CAT_COLOR[s.category]} stroke="#fff" strokeWidth={0.8} className="yam-bar"
-              data-op={s.operationId}
+            <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill={CAT_COLOR[s.category]}
+              stroke={s.shared ? '#0f172a' : '#fff'} strokeWidth={s.shared ? 1.6 : 0.8} strokeDasharray={s.shared ? '4 2' : undefined}
+              className="yam-bar" data-op={s.operationId}
               onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
               onClick={() => onClickSeg?.(s.operationId)}>
-              <title>{`${s.label ?? opName(s.operationId)} — ${fmt(s.sec)}`}</title>
+              <title>{`${s.label ?? opName(s.operationId)} — ${fmt(s.sec)}${s.shared ? ' · ⇄ Shared Baton Zone' : ''}`}</title>
             </rect>
           );
         });

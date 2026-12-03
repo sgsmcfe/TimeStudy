@@ -9,7 +9,11 @@ export type LocationKind = 'rack' | 'tool_board' | 'buffer' | 'qc' | 'scrap' | '
 export type AccessSide = 'top' | 'bottom' | 'left' | 'right' | 'center';
 
 export interface VideoAsset { id: string; name: string; durationSec: number; fileName: string; isSyntheticDemo: boolean; }
-export interface Station { id: string; name: string; code: string; color: string; order: number; }
+export interface Station {
+  id: string; name: string; code: string; color: string; order: number;
+  /** Optional list of eligible operator IDs (>= 2 = Shared / Baton Zone where whoever has free time performs the tasks). */
+  sharedOperatorIds?: string[];
+}
 export interface Location { id: string; name: string; code: string; kind: LocationKind; isOffProcess: boolean; color: string; }
 export interface Operator { id: string; name: string; code: string; color: string; role: 'line' | 'support'; defaultStationId?: string; }
 export interface MudaTag { id: string; name: string; color: string; builtin: boolean; }
@@ -31,6 +35,8 @@ export interface Operation {
   defaultMudaTagIds: string[]; kaizenNote: string; manualLrtOverrideSec?: number;
   /** Optional machine operation ID during which this manual operation runs in masked time. */
   maskedByMachineOpId?: string;
+  /** PERT precedence constraints: IDs of cyclic operations that must finish before this operation can start. */
+  predecessorIds?: string[];
 }
 
 export interface Observation {

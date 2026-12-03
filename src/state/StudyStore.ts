@@ -11,9 +11,9 @@ import {
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
-export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
+export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', yamazumi: 'Yamazumi & Balance',
+  phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence', yamazumi: 'Yamazumi & Balance',
   spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', settings: 'Methodology & Settings', exports: 'Exports & Report',
 };
 
