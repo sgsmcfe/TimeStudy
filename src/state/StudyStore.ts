@@ -7,6 +7,7 @@ import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, ProjectStore, defaultPrefs, makeDefaultKV, type Prefs, importProjectText } from '../storage/persistence';
 import {
   type OpenCapture, addObservation, finishCapture, nextCyclicOp, cyclicOps, cyclicOpsForOperator, opsForOperator, sortedOps, updateObservation, deleteObservation, touch, splitObservation,
+  addOperation, addOperator, addStation, addLocation,
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
@@ -287,6 +288,61 @@ export class StudyStore {
   }
   /** Hotkey 1-9: toggle the n-th visible operation. */
   toggleNth(n: number) { const op = this.visibleOps()[n - 1]; if (op) this.toggleCapture(op.id); }
+
+  /** Create a new cyclic operation inheriting active operator/station/location, inserted right after the active step (or at end). */
+  quickAddOperation(name: string, opts: { startNow?: boolean; at?: number } = {}): Operation | undefined {
+    const trimmed = name.trim();
+    if (!trimmed) return undefined;
+    const cur = this.getActiveOperatorCapture();
+    const curOp = cur ? this.project.operations.find(o => o.id === cur.operationId) : undefined;
+    let created: Operation | undefined;
+    this.commit(p => {
+      const res = addOperation(p, {
+        name: trimmed,
+        scope: 'cyclic',
+        category: 'VA',
+        defaultOperatorId: this.ui.activeOperatorId || undefined,
+        defaultStationId: this.ui.activeStationId,
+        defaultLocationId: this.ui.activeLocationId,
+      });
+      created = res.op;
+      if (!curOp) return res.project;
+      // Insert right after curOp in sequenceOrder
+      const insertOrder = curOp.sequenceOrder + 1;
+      return touch({
+        ...res.project,
+        operations: res.project.operations.map(o => {
+          if (o.id === res.op.id) return { ...o, sequenceOrder: insertOrder };
+          if (o.sequenceOrder >= insertOrder) return { ...o, sequenceOrder: o.sequenceOrder + 1 };
+          return o;
+        }),
+      });
+    });
+    if (created && opts.startNow && this.ui.activeVideoId && this.ui.activeOperatorId) {
+      const at = opts.at ?? this.media.state.time;
+      if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
+      this.setUi({ openCaptures: { ...this.ui.openCaptures, [created.id]: this.buildOpen(created, at) } });
+    }
+    return created;
+  }
+  quickAddOperator(name: string) {
+    const trimmed = name.trim(); if (!trimmed) return;
+    let id = '';
+    this.commit(p => { const r = addOperator(p, trimmed); id = r.item.id; return r.project; });
+    if (id) this.setActive({ activeOperatorId: id });
+  }
+  quickAddStation(name: string) {
+    const trimmed = name.trim(); if (!trimmed) return;
+    let id = '';
+    this.commit(p => { const r = addStation(p, trimmed); id = r.item.id; return r.project; });
+    if (id) this.setActive({ activeStationId: id });
+  }
+  quickAddLocation(name: string) {
+    const trimmed = name.trim(); if (!trimmed) return;
+    let id = '';
+    this.commit(p => { const r = addLocation(p, trimmed); id = r.item.id; return r.project; });
+    if (id) this.setActive({ activeLocationId: id });
+  }
 
   editObs(id: string, patch: Partial<Observation>) { this.commit(p => updateObservation(p, id, patch), `obs:${id}:${Object.keys(patch).join(',')}`); }
   moveObs(id: string, newStartSec: number) {

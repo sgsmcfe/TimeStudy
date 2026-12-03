@@ -76,18 +76,27 @@ function QuickJumpPalette() {
     store.toggleCapture(opId);
     store.setUiFlag({ jumpOpen: false });
   };
+  const createFromQuery = (startNow: boolean) => {
+    if (!query.trim()) return;
+    store.quickAddOperation(query.trim(), { startNow });
+    store.setUiFlag({ jumpOpen: false });
+  };
 
   return (
     <div className="jump-backdrop" id="jump-palette" role="dialog" aria-label="Jump to operation" onClick={() => store.setUiFlag({ jumpOpen: false })}>
       <div className="jump-box card" onClick={e => e.stopPropagation()}>
         <div className="row" style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
-          <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder="Search operation, code, station, or operator…"
+          <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder="Search or type a new operation name…"
             value={query} onChange={e => { setQuery(e.target.value); setIdx(0); }}
             onKeyDown={e => {
               if (e.key === 'Escape') { e.preventDefault(); store.setUiFlag({ jumpOpen: false }); }
               else if (e.key === 'ArrowDown') { e.preventDefault(); setIdx(i => Math.min(ops.length - 1, i + 1)); }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
-              else if (e.key === 'Enter' && ops[safeIdx]) { e.preventDefault(); pick(ops[safeIdx]!.id); }
+              else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (ops[safeIdx]) pick(ops[safeIdx]!.id);
+                else if (query.trim()) createFromQuery(true);
+              }
             }} />
           <button className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
         </div>
@@ -109,7 +118,12 @@ function QuickJumpPalette() {
               </button>
             );
           })}
-          {!ops.length ? <div className="empty">No operation matches "{query}".</div> : null}
+          {query.trim() ? (
+            <div className="row wrap" style={{ padding: '6px 10px', borderTop: ops.length ? '1px solid var(--border)' : undefined, marginTop: ops.length ? 4 : 0 }}>
+              <button type="button" className="btn sm primary" id="btn-jump-create-start" onClick={() => createFromQuery(true)}>▶ Create &amp; start "{query.trim()}"</button>
+              <button type="button" className="btn sm" id="btn-jump-create-only" onClick={() => createFromQuery(false)}>＋ Add only</button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

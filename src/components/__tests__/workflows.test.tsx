@@ -227,6 +227,48 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(stepAObs[0]!.startSec).toBe(0);
     expect(stepAObs[1]!.startSec).toBe(15); // chained right after Step B (10 + 5)
   });
+
+  it('adds operators, stations, and operations inline on-the-fly from ContextBar, Timeline, and / palette', () => {
+    const { store, container } = mountApp();
+    // Inline + Operator
+    fireEvent.click(container.querySelector('#btn-quick-add-operator')!);
+    const opInput = container.querySelector('#btn-quick-add-operator-input') as HTMLInputElement;
+    fireEvent.change(opInput, { target: { value: 'Operator 4' } });
+    fireEvent.keyDown(opInput, { key: 'Enter' });
+    const newOpr = store.state.project.operators.find(o => o.name === 'Operator 4')!;
+    expect(newOpr).toBeDefined();
+    expect(store.state.ui.activeOperatorId).toBe(newOpr.id);
+
+    // Inline + Station
+    fireEvent.click(container.querySelector('#btn-quick-add-station')!);
+    const stInput = container.querySelector('#btn-quick-add-station-input') as HTMLInputElement;
+    fireEvent.change(stInput, { target: { value: 'St 5 · Ship' } });
+    fireEvent.keyDown(stInput, { key: 'Enter' });
+    const newSt = store.state.project.stations.find(s => s.name === 'St 5 · Ship')!;
+    expect(newSt).toBeDefined();
+    expect(store.state.ui.activeStationId).toBe(newSt.id);
+
+    // Inline + Op -> Add & Start (inherits Operator 4 & St 5)
+    act(() => store.media.seek(30));
+    fireEvent.click(container.querySelector('#btn-quick-add-op')!);
+    const qOpInput = container.querySelector('#quick-op-input') as HTMLInputElement;
+    fireEvent.change(qOpInput, { target: { value: 'Scan barcode' } });
+    fireEvent.click(container.querySelector('#btn-quick-op-start')!);
+    const created = store.state.project.operations.find(o => o.name === 'Scan barcode')!;
+    expect(created).toBeDefined();
+    expect(created.defaultOperatorId).toBe(newOpr.id);
+    expect(created.defaultStationId).toBe(newSt.id);
+    expect(store.state.ui.openCaptures[created.id]).toBeDefined();
+
+    // Quick-Jump palette create & start via Enter
+    fireEvent.click(container.querySelector('#btn-jump-op')!);
+    const search = container.querySelector('#jump-search') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'Apply label' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    const created2 = store.state.project.operations.find(o => o.name === 'Apply label')!;
+    expect(created2).toBeDefined();
+    expect(store.state.ui.openCaptures[created2.id]).toBeDefined();
+  });
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {

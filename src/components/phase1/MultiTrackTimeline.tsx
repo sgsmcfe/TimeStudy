@@ -19,6 +19,19 @@ function packLane(obs: Observation[]): { items: (Observation & { row: number })[
   return { items, rows: Math.max(1, ends.length) };
 }
 
+function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeholder: string; title: string; onAdd: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [val, setVal] = useState('');
+  if (!open) return <button type="button" className="chip" id={id} title={title} onClick={() => setOpen(true)}>＋</button>;
+  const commit = () => { if (val.trim()) onAdd(val.trim()); setVal(''); setOpen(false); };
+  return (
+    <input type="text" autoFocus id={`${id}-input`} value={val} placeholder={placeholder} style={{ width: 110, padding: '2px 6px', fontSize: 12 }}
+      onChange={e => setVal(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { setVal(''); setOpen(false); } }}
+      onBlur={() => { if (val.trim()) commit(); else setOpen(false); }} />
+  );
+}
+
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
@@ -31,6 +44,7 @@ export function ContextBar() {
             <span className="dot" style={{ background: o.color }} />{o.name}
           </button>
         ))}
+        <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator name…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
       </div>
       <div className="row wrap" role="group" aria-label="Active station">
         <span className="small muted">Station</span>
@@ -40,6 +54,7 @@ export function ContextBar() {
             <span className="dot" style={{ background: s.color }} />{s.code}
           </button>
         ))}
+        <InlineQuickAdd id="btn-quick-add-station" placeholder="Station name…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
       </div>
       <div className="row wrap" role="group" aria-label="Active location">
         <span className="small muted">Location</span>
@@ -47,6 +62,7 @@ export function ContextBar() {
         {project.locations.map(s => (
           <button key={s.id} className={`chip ${ui.activeLocationId === s.id ? 'on' : ''}`} id={`chip-location-${s.id}`} onClick={() => store.setActive({ activeLocationId: s.id })}>{s.code}</button>
         ))}
+        <InlineQuickAdd id="btn-quick-add-location" placeholder="Location name…" title="Add a new location (rack, tools, QC…)" onAdd={n => store.quickAddLocation(n)} />
       </div>
       <span className="spacer" />
       <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
@@ -60,6 +76,8 @@ export function MultiTrackTimeline() {
   const { project, ui, store } = useStudy();
   const m = useMedia();
   const [zoom, setZoom] = useState(8); // px per second
+  const [addingOp, setAddingOp] = useState(false);
+  const [newOpName, setNewOpName] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; edge: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number } | null>(null);
   const video = project.videos.find(v => v.id === ui.activeVideoId);
@@ -99,14 +117,36 @@ export function MultiTrackTimeline() {
   };
   const seekAt = (clientX: number, el: HTMLElement) => { const r = el.getBoundingClientRect(); store.media.seek((clientX - r.left) / zoom); };
 
+  const submitQuickOp = (startNow: boolean) => {
+    if (!newOpName.trim()) return;
+    store.quickAddOperation(newOpName.trim(), { startNow });
+    setNewOpName('');
+    setAddingOp(false);
+  };
+
   return (
     <div className="col" style={{ gap: 0, height: '100%' }}>
       <div className="row wrap" style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)' }}>
         <Seg label="Group timeline by" value={ui.groupBy} onChange={v => store.setUiFlag({ groupBy: v })} options={[{ v: 'operation', l: 'By Operation' }, { v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
+        {addingOp ? (
+          <div className="row" style={{ gap: 4 }}>
+            <input type="text" autoFocus id="quick-op-input" placeholder="New operation name…" value={newOpName} style={{ width: 160, padding: '3px 7px' }}
+              onChange={e => setNewOpName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(e.shiftKey); }
+                else if (e.key === 'Escape') { setNewOpName(''); setAddingOp(false); }
+              }} />
+            <button type="button" className="btn sm" id="btn-quick-op-add" onClick={() => submitQuickOp(false)}>Add</button>
+            <button type="button" className="btn sm primary" id="btn-quick-op-start" title="Add and immediately start timing at playhead (Shift+Enter)" onClick={() => submitQuickOp(true)}>▶ Add &amp; Start</button>
+            <button type="button" className="btn sm ghost" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
+          </div>
+        ) : (
+          <button type="button" className="btn sm" id="btn-quick-add-op" title="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>＋ Op</button>
+        )}
         <span className="small muted">Zoom</span>
         <input type="range" min={2} max={60} value={zoom} aria-label="Timeline zoom" onChange={e => setZoom(Number(e.target.value))} />
         <span className="spacer" />
-        <span className="small faint">Click an operation label (or press 1–9) to start/stop · drag bar edges to adjust</span>
+        <span className="small faint">Click an operation label (or press Enter / 1–9) · drag bar edges to adjust</span>
       </div>
       <div className="p1-tl" ref={scrollRef} id="timeline" onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         <div style={{ width: width + LABEL_W, position: 'relative' }}>
