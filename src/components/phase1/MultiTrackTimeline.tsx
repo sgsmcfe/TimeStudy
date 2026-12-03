@@ -144,7 +144,7 @@ export function MultiTrackTimeline() {
                         style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, lineHeight: `${ROW_H - 6}px` }}
                         title={`${opx?.name ?? ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)} s)${o.mudaTagIds.length ? ' · Muda' : ''}`}
                         onPointerDown={e => startDrag(e, o, 'move')} onDoubleClick={() => store.media.seek(o.startSec)}>
-                        {o.mudaTagIds.length ? '⚠ ' : ''}{(o.endSec - o.startSec).toFixed(1)}
+                        {o.segmentGroupId ? '🔗 ' : ''}{o.mudaTagIds.length ? '⚠ ' : ''}{(o.endSec - o.startSec).toFixed(1)}
                         {sel ? <><span className="handle" style={{ left: 0 }} onPointerDown={e => startDrag(e, o, 'start')} /><span className="handle" style={{ right: 0 }} onPointerDown={e => startDrag(e, o, 'end')} /></> : null}
                       </div>
                     );

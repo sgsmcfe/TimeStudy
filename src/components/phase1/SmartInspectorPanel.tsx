@@ -53,9 +53,44 @@ function ObservationInspector() {
         <button className="btn sm" onClick={() => store.media.seek(o.startSec)}>Go to start</button>
       </div>
       <div className="row wrap">
+        <button className="btn sm" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>← -1s</button>
+        <button className="btn sm" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s →</button>
+        <button className="btn sm" title="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, store.media.state.time)}>↦ Move to playhead</button>
+      </div>
+      <div className="row wrap">
         <button className="btn sm" title="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ← playhead</button>
         <button className="btn sm" title="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ← playhead</button>
         <button className="btn sm" title="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}>✂ Split</button>
+      </div>
+      <div className="col" id="obs-segment-link" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+        <div className="row wrap">
+          <label className="field">Cycle #<NumField id="obs-cycle" int min={1} width={64} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
+          <span className="spacer" />
+          {o.segmentGroupId ? (() => {
+            const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
+            const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
+            return (
+              <span className="row small">
+                <span className="badge good">🔗 {group.length} parts · {total.toFixed(1)} s</span>
+                <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
+              </span>
+            );
+          })() : <span className="small faint">Interrupted op? Link parts below</span>}
+        </div>
+        {(() => {
+          const peers = project.observations
+            .filter(x => x.operationId === o.operationId && x.id !== o.id && (!o.segmentGroupId || x.segmentGroupId !== o.segmentGroupId))
+            .sort((a, b) => a.startSec - b.startSec);
+          if (!peers.length) return null;
+          return (
+            <label className="field">Link as same occurrence with
+              <select id="sel-link-segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
+                <option value="">— pick another segment of "{op?.name ?? ''}" —</option>
+                {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
+              </select>
+            </label>
+          );
+        })()}
       </div>
       <label className="field">Operation
         <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
@@ -156,6 +191,16 @@ function OperationsTab() {
             {edit === op.id ? <OperationEditor op={op} /> : null}
           </div>
         ))}
+      </div>
+      <h4>Import operations × cycles (.xlsx / .csv)</h4>
+      <div className="row wrap">
+        <label className="btn sm">📊 Import matrix (chained cycles)
+          <input type="file" accept=".xlsx,.xls,.csv,.tsv" hidden onChange={async e => {
+            const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+            const isText = /\.(csv|tsv|txt)$/i.test(f.name);
+            store.importMatrix(isText ? await f.text() : await f.arrayBuffer(), { mode: 'sequential', label: f.name.replace(/\.[^.]+$/, '') });
+          }} />
+        </label>
       </div>
       <h4>Import off-cycle tasks (CSV)</h4>
       <textarea rows={3} id="csv-offcycle" placeholder={'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />

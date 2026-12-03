@@ -1,20 +1,46 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
-import { Card, pageTitle } from '../common';
+import { Card, Seg, pageTitle } from '../common';
 import { downloadStudyWorkbook, SHEET_NAMES } from '../../export/excelExport';
+import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
 import { downloadProjectJson, projectFileName, supportsFolderAutosave } from '../../storage/persistence';
 import { printReport } from '../../export/imageExport';
 
 export function ExportsReportView() {
   const { project, ui, store } = useStudy();
   const fileRef = useRef<HTMLInputElement>(null);
+  const matrixRef = useRef<HTMLInputElement>(null);
+  const [matrixMode, setMatrixMode] = useState<MatrixLayoutMode>('sequential');
+
+  const onMatrixFile = async (f: File | undefined) => {
+    if (!f) return;
+    const isText = /\.(csv|tsv|txt)$/i.test(f.name);
+    const data = isText ? await f.text() : await f.arrayBuffer();
+    if (store.importMatrix(data, { mode: matrixMode, label: f.name.replace(/\.[^.]+$/, '') })) {
+      store.setView('gantt');
+    }
+  };
+
   return (
     <div id="view-exports">
-      {pageTitle('Exports & Report', 'Everything stays on your computer — exports are generated locally in the browser')}
+      {pageTitle('Exports & Report', 'Everything stays on your computer — exports and imports are processed locally in the browser')}
       <div className="grid2">
         <Card title="Excel workbook">
           <p className="muted small">{SHEET_NAMES.length} sheets: {SHEET_NAMES.join(' · ')}</p>
           <button className="btn primary" id="btn-export-xlsx" onClick={() => { try { downloadStudyWorkbook(project); store.toast('Excel workbook downloaded'); } catch (e) { store.toast(`Export failed: ${String(e)}`); } }}>⬇ Download .xlsx</button>
+        </Card>
+        <Card title="Import Time Study Matrix (.xlsx / .csv)" id="card-matrix-import">
+          <p className="muted small">Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds. Automatically builds the Gantt &amp; Yamazumi.</p>
+          <div className="col">
+            <Seg<MatrixLayoutMode> label="Matrix timeline layout" value={matrixMode} onChange={setMatrixMode}
+              options={[{ v: 'sequential', l: 'Chained cycles (default)' }, { v: 'raw', l: 'Raw from 0 s' }]} />
+            <div className="row wrap">
+              <button className="btn primary" id="btn-import-matrix" onClick={() => matrixRef.current?.click()}>📊 Import .xlsx / .csv…</button>
+              <button className="btn" id="btn-matrix-template" onClick={() => downloadMatrixTemplate()}>⬇ Template (.xlsx)</button>
+              <input ref={matrixRef} type="file" accept=".xlsx,.xls,.csv,.tsv" hidden data-testid="input-import-matrix"
+                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; await onMatrixFile(f); }} />
+            </div>
+          </div>
         </Card>
         <Card title="Project file (.json)">
           <p className="muted small">Full backup of the study (observations, layout, settings). Videos are referenced by name only and must be relinked.</p>

@@ -116,9 +116,12 @@ export function DispersionChart({ ops, opName, fmt, onPick, id }: { ops: OpStats
   );
 }
 
-export interface GBar { start: number; end: number; color: string; label: string; dashed?: boolean; row?: number; onClick?: () => void; }
+export interface GBar { id?: string; start: number; end: number; color: string; label: string; dashed?: boolean; row?: number; onClick?: () => void; }
 export interface GLane { key: string; label: string; bars: GBar[]; rows?: number; suffix?: string; }
-export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, id }: { lanes: GLane[]; from: number; to: number; fmt: (s: number) => string; refLine?: number; refLabel?: string; id?: string }) {
+export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar, id }: {
+  lanes: GLane[]; from: number; to: number; fmt: (s: number) => string; refLine?: number; refLabel?: string;
+  onMoveBar?: (barId: string, newStartSec: number) => void; id?: string;
+}) {
   const W = 1000; const m = { l: 190, r: 70, t: 24, b: 28 }; const rowH = 20;
   const heights = lanes.map(l => Math.max(1, l.rows ?? 1) * rowH + 8);
   const H = m.t + m.b + heights.reduce((s, h) => s + h, 0);
@@ -127,8 +130,23 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, id }: { la
   let yAcc = m.t;
   const step = niceMax(span / 8) / (niceMax(span / 8) / (span / 8) > 1.6 ? 2 : 1);
   const tk: number[] = []; for (let t = Math.ceil(from / step) * step; t <= to + 1e-9; t += step) tk.push(t);
+  type DragState = { id: string; x0: number; s0: number; moved: boolean; pxPerSec: number };
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} id={id} role="img" aria-label="Gantt chart">
+    <svg className="chart" viewBox={`0 0 ${W} ${H}`} id={id} role="img" aria-label="Gantt chart" style={{ userSelect: onMoveBar ? 'none' : undefined }}
+      onPointerMove={e => {
+        const svg = e.currentTarget as SVGSVGElement & { __gdrag?: DragState };
+        const d = svg.__gdrag;
+        if (!d || !onMoveBar) return;
+        const dx = e.clientX - d.x0;
+        if (Math.abs(dx) > 3) d.moved = true;
+        if (d.moved) onMoveBar(d.id, Math.max(0, d.s0 + dx / d.pxPerSec));
+      }}
+      onPointerUp={e => {
+        const svg = e.currentTarget as SVGSVGElement & { __gdrag?: DragState };
+        if (svg.__gdrag?.moved) (svg as SVGSVGElement & { __suppressClickUntil?: number }).__suppressClickUntil = Date.now() + 120;
+        delete svg.__gdrag;
+      }}
+      onPointerLeave={e => { delete (e.currentTarget as SVGSVGElement & { __gdrag?: DragState }).__gdrag; }}>
       {tk.map(t => <g key={t}><line className="grid" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{fmt(t)}</text></g>)}
       {lanes.map((l, i) => {
         const y0 = yAcc; yAcc += heights[i]!;
@@ -138,10 +156,26 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, id }: { la
             <text x={m.l - 8} y={y0 + heights[i]! / 2 + 4} textAnchor="end">{trunc(l.label, 28)}</text>
             {l.suffix ? <text x={W - m.r + 6} y={y0 + heights[i]! / 2 + 4}>{l.suffix}</text> : null}
             {l.bars.map((b, j) => {
-              const bx = x(Math.max(from, b.start)); const bwid = Math.max(1, x(Math.min(to, b.end)) - bx);
+              const bx = x(Math.max(from, b.start)); const bwid = Math.max(2, x(Math.min(to, b.end)) - bx);
               if (b.end < from || b.start > to) return null;
-              return <rect key={j} x={bx} y={y0 + 4 + (b.row ?? 0) * rowH} width={bwid} height={rowH - 4} rx={3} fill={b.color} opacity={b.dashed ? 0.55 : 0.92}
-                stroke={b.dashed ? 'var(--text)' : 'rgba(0,0,0,.2)'} strokeDasharray={b.dashed ? '4 2' : undefined} style={{ cursor: b.onClick ? 'pointer' : undefined }} onClick={b.onClick}><title>{`${b.label}: ${fmt(b.start)} → ${fmt(b.end)} (${fmt(b.end - b.start)})`}</title></rect>;
+              return <rect key={b.id ?? j} data-gantt-bar={b.id} x={bx} y={y0 + 4 + (b.row ?? 0) * rowH} width={bwid} height={rowH - 4} rx={3} fill={b.color} opacity={b.dashed ? 0.55 : 0.92}
+                stroke={b.dashed ? 'var(--text)' : 'rgba(0,0,0,.2)'} strokeDasharray={b.dashed ? '4 2' : undefined}
+                style={{ cursor: onMoveBar && b.id ? 'grab' : b.onClick ? 'pointer' : undefined }}
+                onPointerDown={e => {
+                  if (!onMoveBar || !b.id) return;
+                  const svg = e.currentTarget.ownerSVGElement as SVGSVGElement & { __gdrag?: DragState };
+                  const rect = svg.getBoundingClientRect();
+                  const pxPerSec = ((iw / W) * rect.width) / span;
+                  if (pxPerSec > 0) {
+                    svg.__gdrag = { id: b.id, x0: e.clientX, s0: b.start, moved: false, pxPerSec };
+                    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                  }
+                }}
+                onClick={e => {
+                  const svg = e.currentTarget.ownerSVGElement as SVGSVGElement & { __suppressClickUntil?: number };
+                  if (svg.__suppressClickUntil && Date.now() < svg.__suppressClickUntil) return;
+                  b.onClick?.();
+                }}><title>{`${b.label}: ${fmt(b.start)} → ${fmt(b.end)} (${fmt(b.end - b.start)})`}</title></rect>;
             })}
           </g>
         );

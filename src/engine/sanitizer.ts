@@ -86,11 +86,12 @@ export function sanitizeProject(input: unknown): SanitizeResult {
         }
       }
     }
+    const segmentGroupId = optStr(o.segmentGroupId);
     observations.push({
       id: o.id, videoId, operationId, operatorId, startSec: s, endSec: e,
       stationId: stationId && stationIds.has(stationId) ? stationId : undefined, locationId: locationId && locIds.has(locationId) ? locationId : undefined,
       batchMode: oneOf<BatchMode>(o.batchMode, ['one_piece', 'batch', 'periodic'], 'one_piece'), batchSize: Math.max(1, Math.floor(num(o.batchSize, 1))),
-      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
+      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}), ...(segmentGroupId ? { segmentGroupId } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
     });
   });
 

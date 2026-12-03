@@ -83,8 +83,46 @@ export function analyze(project: Project): Analysis {
   const kaizen: KaizenRow[] = [];
   const tagName = (id: string) => project.mudaTags.find(m => m.id === id)?.name ?? id;
 
+  /** Merge valid observations sharing the same segmentGroupId into a single logical occurrence (sum of durations). */
+  const collapseSegments = (list: Observation[]): Observation[] => {
+    const out: Observation[] = [];
+    const groups = new Map<string, Observation[]>();
+    for (const o of list) {
+      if (!o.segmentGroupId) { out.push(o); continue; }
+      const g = groups.get(o.segmentGroupId);
+      if (g) g.push(o); else groups.set(o.segmentGroupId, [o]);
+    }
+    for (const segs of groups.values()) {
+      segs.sort((a, b) => a.startSec - b.startSec);
+      const first = segs[0]!;
+      const totalRaw = segs.reduce((s, x) => s + rawDuration(x), 0);
+      const batchSize = Math.max(1, ...segs.map(x => Math.max(1, safe(x.batchSize, 1))));
+      const mudaTagIds = [...new Set(segs.flatMap(x => x.mudaTagIds))];
+      let mudaDurations: Record<string, number> | undefined;
+      for (const x of segs) {
+        if (!x.mudaDurations) continue;
+        for (const [k, v] of Object.entries(x.mudaDurations)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+            if (!mudaDurations) mudaDurations = {};
+            mudaDurations[k] = (mudaDurations[k] ?? 0) + Math.min(rawDuration(x), v);
+          }
+        }
+      }
+      const notes = segs.map(x => x.kaizenNote.trim()).filter(Boolean);
+      out.push({
+        ...first,
+        endSec: first.startSec + totalRaw,
+        batchSize,
+        mudaTagIds,
+        ...(mudaDurations ? { mudaDurations } : {}),
+        kaizenNote: notes.join(' · '),
+      });
+    }
+    return out.sort((a, b) => a.startSec - b.startSec);
+  };
+
   for (const op of project.operations) {
-    const obs = project.observations.filter(o => o.operationId === op.id && validObservation(o));
+    const obs = collapseSegments(project.observations.filter(o => o.operationId === op.id && validObservation(o)));
     if (op.scope === 'off_cycle') {
       const manual = op.frequencyConfig?.manualDurationSec;
       let raw = 0; let source: OffCycleStats['source'] = 'none';

@@ -8,6 +8,7 @@ import { FolderAutosaver, ProjectStore, defaultPrefs, makeDefaultKV, type Prefs,
 import {
   type OpenCapture, addObservation, finishCapture, nextCyclicOp, cyclicOps, cyclicOpsForOperator, opsForOperator, sortedOps, updateObservation, deleteObservation, touch, splitObservation,
 } from './actions';
+import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
 export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'exports';
 export const VIEW_LABELS: Record<ViewId, string> = {
@@ -288,8 +289,67 @@ export class StudyStore {
   toggleNth(n: number) { const op = this.visibleOps()[n - 1]; if (op) this.toggleCapture(op.id); }
 
   editObs(id: string, patch: Partial<Observation>) { this.commit(p => updateObservation(p, id, patch), `obs:${id}:${Object.keys(patch).join(',')}`); }
+  moveObs(id: string, newStartSec: number) {
+    const o = this.project.observations.find(x => x.id === id); if (!o) return;
+    const dur = Math.max(0, o.endSec - o.startSec);
+    const s = Math.max(0, newStartSec);
+    this.editObs(id, { startSec: +s.toFixed(3), endSec: +(s + dur).toFixed(3) });
+  }
   removeObs(id: string) { this.commit(p => deleteObservation(p, id)); if (this.ui.selectedObsId === id) this.setUi({ selectedObsId: undefined }); }
   splitObs(id: string, at: number) { this.commit(p => splitObservation(p, id, at)); }
+  /** Link two observations of the same operation as non-contiguous parts of the same occurrence. */
+  linkObservationSegments(obsIdA: string, obsIdB: string) {
+    const a = this.project.observations.find(x => x.id === obsIdA);
+    const b = this.project.observations.find(x => x.id === obsIdB);
+    if (!a || !b || a.id === b.id || a.operationId !== b.operationId) return;
+    const gid = a.segmentGroupId || b.segmentGroupId || uid('seg');
+    const cyc = a.cycleIndex ?? b.cycleIndex;
+    const oldGids = new Set([a.segmentGroupId, b.segmentGroupId].filter((x): x is string => !!x));
+    this.commit(p => touch({
+      ...p,
+      observations: p.observations.map(o => {
+        if (o.id === a.id || o.id === b.id || (o.segmentGroupId && oldGids.has(o.segmentGroupId))) {
+          return { ...o, segmentGroupId: gid, ...(cyc !== undefined ? { cycleIndex: cyc } : {}) };
+        }
+        return o;
+      }),
+    }));
+  }
+  unlinkObservationSegment(obsId: string) {
+    const target = this.project.observations.find(x => x.id === obsId);
+    if (!target?.segmentGroupId) return;
+    const gid = target.segmentGroupId;
+    this.commit(p => {
+      const remaining = p.observations.filter(o => o.segmentGroupId === gid && o.id !== obsId);
+      const dissolve = remaining.length <= 1;
+      return touch({
+        ...p,
+        observations: p.observations.map(o => {
+          if (o.id === obsId || (dissolve && o.segmentGroupId === gid)) {
+            const copy = { ...o }; delete copy.segmentGroupId; return copy;
+          }
+          return o;
+        }),
+      });
+    });
+  }
+  importMatrix(data: ArrayBuffer | string, opts: { mode?: MatrixLayoutMode; label?: string } = {}): boolean {
+    const parsed = parseMatrixFile(data);
+    if (!parsed.rows.length) {
+      this.toast(parsed.warnings[0] ?? 'Import failed: no valid rows found');
+      return false;
+    }
+    const res = applyMatrixToProject(this.project, parsed, {
+      mode: opts.mode ?? 'sequential',
+      label: opts.label,
+      operatorId: this.ui.activeOperatorId,
+      stationId: this.ui.activeStationId,
+    });
+    this.commit(() => res.project);
+    this.setActive({ activeVideoId: res.videoId });
+    this.toast(`Imported ${res.addedObs} observations (${parsed.rows.length} ops × ${res.cycleCount} cycles)`);
+    return true;
+  }
   toggleMuda(obsId: string, mudaId: string) {
     const o = this.project.observations.find(x => x.id === obsId); if (!o) return;
     const has = o.mudaTagIds.includes(mudaId);

@@ -173,4 +173,20 @@ describe('analyze: variations ↔ Mudas', () => {
     expect(a.unexplainedLostSec).toBeCloseTo(0, 6);
     expect(a.totalLostSec).toBeCloseTo(15, 6);
   });
+  it('merges non-contiguous segments sharing segmentGroupId into one logical occurrence (20s + 12s = 32s)', () => {
+    const p = proj(); p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [op('a', 1), op('other', 2)];
+    p.observations = [
+      // Cycle 1: op 'a' is split into 20s [0..20] and 12s [50..62] with 'other' in between
+      obs('a1-p1', 'a', 'o1', 0, 20, { segmentGroupId: 'grp-1', cycleIndex: 0 }),
+      obs('other-1', 'other', 'o1', 20, 50, { cycleIndex: 0 }),
+      obs('a1-p2', 'a', 'o1', 50, 62, { segmentGroupId: 'grp-1', cycleIndex: 0 }),
+      // Cycle 2: op 'a' runs contiguously for 32s
+      obs('a2', 'a', 'o1', 70, 102, { cycleIndex: 1 }),
+    ];
+    const a = analyze(p);
+    expect(a.ops['a']!.n).toBe(2);
+    expect(a.ops['a']!.lrt).toBeCloseTo(32, 6);
+    expect(a.ops['a']!.mean).toBeCloseTo(32, 6);
+  });
 });

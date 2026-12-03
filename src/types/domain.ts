@@ -39,6 +39,8 @@ export interface Observation {
   mudaTagIds: string[];
   /** Optional real Muda duration (in raw seconds) per tagged mudaId for this observation. */
   mudaDurations?: Record<string, number>;
+  /** Links multiple non-contiguous time segments that belong to the same execution of an operation. */
+  segmentGroupId?: string;
   kaizenNote: string; excluded: boolean; cycleIndex?: number;
 }
 

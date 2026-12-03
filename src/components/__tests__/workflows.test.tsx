@@ -191,6 +191,42 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(container.querySelector('#jump-palette')).toBeNull();
     expect(store.state.ui.openCaptures['pack']).toBeDefined();
   });
+
+  it('shifts an observation in time, links/unlinks split segments in Inspector, and imports a time matrix', () => {
+    const { store, container } = mountApp();
+    const first = store.state.project.observations[0]!;
+    const peer = store.state.project.observations.find(o => o.operationId === first.operationId && o.id !== first.id)!;
+    const origStart = first.startSec;
+
+    act(() => store.setUiFlag({ selectedObsId: first.id }));
+    fireEvent.click(screen.getByText('+1s →'));
+    expect(store.state.project.observations[0]!.startSec).toBeCloseTo(origStart + 1, 2);
+
+    // Link two segments of the same operation via Inspector dropdown
+    const linkSel = container.querySelector('#sel-link-segment') as HTMLSelectElement;
+    expect(linkSel).not.toBeNull();
+    fireEvent.change(linkSel, { target: { value: peer.id } });
+    const aAfter = store.state.project.observations.find(o => o.id === first.id)!;
+    const bAfter = store.state.project.observations.find(o => o.id === peer.id)!;
+    expect(aAfter.segmentGroupId).toBeDefined();
+    expect(aAfter.segmentGroupId).toBe(bAfter.segmentGroupId);
+
+    // Unlink via button
+    fireEvent.click(container.querySelector('#btn-unlink-seg')!);
+    expect(store.state.project.observations.find(o => o.id === first.id)!.segmentGroupId).toBeUndefined();
+
+    // Import an operations × cycles CSV matrix (sequential default)
+    let imported = false;
+    act(() => {
+      imported = store.importMatrix('Operation,1,2\nStep A,10,12\nStep B,5,6\n', { label: 'Sheet1' });
+    });
+    expect(imported).toBe(true);
+    const stepA = store.state.project.operations.find(o => o.name === 'Step A')!;
+    const stepAObs = store.state.project.observations.filter(o => o.operationId === stepA.id);
+    expect(stepAObs.length).toBe(2);
+    expect(stepAObs[0]!.startSec).toBe(0);
+    expect(stepAObs[1]!.startSec).toBe(15); // chained right after Step B (10 + 5)
+  });
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {

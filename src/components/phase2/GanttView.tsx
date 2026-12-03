@@ -24,7 +24,7 @@ export function GanttView() {
     const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
     return {
       key: l.key, label: l.label, rows: l.rows, suffix: `${util.toFixed(0)}% busy`,
-      bars: l.items.map(i => ({ start: i.start, end: i.end, row: i.row, label: opName(i.operationId), dashed: i.machine,
+      bars: l.items.map(i => ({ id: i.id, start: i.start, end: i.end, row: i.row, label: opName(i.operationId), dashed: i.machine,
         color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
         onClick: () => store.setPip({ videoId, startSec: i.start, endSec: i.end, obsId: i.id }) })),
     };
@@ -52,9 +52,9 @@ export function GanttView() {
         <NumField label="Window (s)" min={5} value={win.len} onChange={v => setWin({ ...win, len: v })} width={70} />
         <button className="btn sm" onClick={() => setWin({ from: 0, len: maxT })}>Full</button>
       </div>}>
-        <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} /></ChartFrame>
+        <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} onMoveBar={(id, ns) => store.moveObs(id, ns)} /></ChartFrame>
         <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
-        <p className="small faint">Tip: click a bar to replay the clip and tag a Muda. Moves between stations and hand-offs to other operators are visible as changing lanes.</p>
+        <p className="small faint">Tip: drag any bar horizontally to reposition it in time (Ctrl+Z to undo), or click a bar to replay its clip and tag a Muda.</p>
       </Card>
       <div style={{ height: 14 }} />
       <Card title="B · Standard cycle (SWCT) vs takt" actions={<Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />}>
