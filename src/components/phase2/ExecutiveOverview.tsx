@@ -57,7 +57,7 @@ export function ExecutiveOverview() {
         <Kpi label="Lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />
         <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
         <Kpi label="Lead time / PCE" value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
-        <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : 'good'} sub={active ? `${active.utilizationPct.toFixed(0)}% utilization` : ''} />
+        <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% utilization` : 'n/a'} />
       </div>
       <div className="grid2">
         <Card title="Yamazumi (operators)" actions={<button className="btn sm" onClick={() => store.setView('yamazumi')}>Open →</button>}>
@@ -68,7 +68,7 @@ export function ExecutiveOverview() {
         </Card>
         <Card title="Capacity by regime" actions={<button className="btn sm" onClick={() => store.setView('capacity')}>Open →</button>}>
           <table className="t"><thead><tr><th>Regime</th><th className="num">Pcs / week</th><th className="num">Utilization</th></tr></thead><tbody>
-            {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{Number.isFinite(r.utilizationPct) ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
+            {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
           </tbody></table>
         </Card>
         <Card title="Top Kaizen opportunities" actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>

@@ -394,13 +394,13 @@ export function YamazumiView() {
                       <td>
                         {split ? (
                           <div className="col" style={{ gap: 4 }}>
-                            <div className="row" style={{ gap: 4 }}>
-                              <input type="text" style={{ width: 105 }} aria-label={`Task 1 name ${op.name}`} value={split.part1Name ?? `${op.name} (1/2)`}
+                            <div className="row wrap" style={{ gap: 4 }}>
+                              <input type="text" style={{ width: 96 }} aria-label={`Task 1 name ${op.name}`} value={split.part1Name ?? `${op.name} (1/2)`}
                                 onChange={e => setOpSplit(op.id, { ...split, part1Name: e.target.value })} />
                               <span className="small muted">{100 - split.secondPct}%</span>
                             </div>
-                            <div className="row" style={{ gap: 4 }}>
-                              <input type="text" style={{ width: 105 }} aria-label={`Task 2 name ${op.name}`} value={split.part2Name ?? `${op.name} (2/2)`}
+                            <div className="row wrap" style={{ gap: 4 }}>
+                              <input type="text" style={{ width: 96 }} aria-label={`Task 2 name ${op.name}`} value={split.part2Name ?? `${op.name} (2/2)`}
                                 onChange={e => setOpSplit(op.id, { ...split, part2Name: e.target.value })} />
                               <select aria-label={`Split target ${op.name}`} value={split.targetBar} onChange={e => setOpSplit(op.id, { ...split, targetBar: e.target.value })}>
                                 {otherBars.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}

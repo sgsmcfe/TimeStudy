@@ -137,7 +137,7 @@ export function CapacityTaktView() {
                     <td className="num">{fmtInt(m.perDayNet)}</td>
                     <td className="num"><b>{fmtInt(m.weeklyNet)}</b></td>
                     <td className="num">{fmtInt(m.annualNet)}</td>
-                    <td className="num">{Number.isFinite(m.utilizationPct) ? `${m.utilizationPct.toFixed(0)}%` : '—'}</td>
+                    <td className="num">{m.status !== 'n/a' && m.utilizationPct < 9999 ? `${m.utilizationPct.toFixed(0)}%` : '—'}</td>
                     <td>{statusBadge(m.status)}</td>
                     <td>
                       {m.status === 'over' ? (
@@ -159,7 +159,7 @@ export function CapacityTaktView() {
         <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}><table className="t" id="table-capacity"><thead><tr><th>Regime</th><th className="num">Pcs / hour (net)</th><th className="num">Pcs / shift (theo.)</th><th className="num">Pcs / shift (net)</th><th className="num">Pcs / week (net)</th><th className="num">Pcs / month</th><th className="num">Pcs / year</th><th className="num">Utilization</th><th>Status</th><th className="num">Future-state / week</th></tr></thead><tbody>
           {cap.rows.map((r, i) => <tr key={r.regime.id} className={r.regime.id === t.activeRegime ? 'sel' : ''}><td><b>{r.regime.label}</b></td>
             <td className="num">{fmtInt(r.perHourNet)}</td><td className="num">{fmtInt(r.perShiftTheo)}</td><td className="num">{fmtInt(r.perShiftNet)}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num">{fmtInt(r.monthlyNet)}</td><td className="num">{fmtInt(r.annualNet)}</td>
-            <td className="num">{Number.isFinite(r.utilizationPct) ? `${r.utilizationPct.toFixed(0)}%` : '—'}</td><td>{statusBadge(r.status)}</td><td className="num">{fmtInt(capF.rows[i]?.weeklyNet ?? 0)}</td></tr>)}
+            <td className="num">{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</td><td>{statusBadge(r.status)}</td><td className="num">{fmtInt(capF.rows[i]?.weeklyNet ?? 0)}</td></tr>)}
         </tbody></table></div>
       </Card>
       <div style={{ height: 14 }} />
