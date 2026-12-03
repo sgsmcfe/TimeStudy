@@ -1,5 +1,5 @@
 import type { Project, WipBuffer } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
+import { analyze, primaryOperator, primaryStation, referenceBaseSec, type Analysis } from './statistics';
 import { computeTakt } from './capacity';
 import { computeOpKaizen } from './yamazumi';
 import { safe } from './timeFormat';
@@ -28,7 +28,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     const st = primaryStation(project, op); const oper = primaryOperator(project, op); const key = `${st ?? ''}|${oper ?? ''}`;
     const par = future && st ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[st] ?? 1)) : 1;
     if (!cur || key !== lastKey) { cur = { id: `box-${boxes.length}`, stationId: st, operatorId: oper, opIds: [], va: 0, nnva: 0, muda: 0, machine: 0, total: 0, ...(par > 1 ? { parallel: par } : {}) }; boxes.push(cur); lastKey = key; }
-    const t = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : (analysis.ops[op.id]?.lrt ?? 0)) / par;
+    const t = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
     cur.opIds.push(op.id); opBox.set(op.id, boxes.length - 1);
     if (op.category === 'VA') cur.va += t; else if (op.category === 'NNVA') cur.nnva += t; else if (op.category === 'MUDA') cur.muda += t; else cur.machine += t;
     cur.total += t;

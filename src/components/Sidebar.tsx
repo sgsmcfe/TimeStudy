@@ -2,7 +2,7 @@ import { useStudy } from '../state/StudyContext';
 import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
 
-const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', exports: '📤' };
+const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', settings: '⚙️', exports: '📤' };
 const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca'];
 
 export function Sidebar() {
@@ -28,7 +28,8 @@ export function Sidebar() {
         {item('phase1')}
         <h4><span>Phase 2 · Analysis</span></h4>
         {PHASE2.map(item)}
-        <h4><span>Output</span></h4>
+        <h4><span>Settings &amp; Output</span></h4>
+        {item('settings')}
         {item('exports')}
       </nav>
       <div className="side-foot">

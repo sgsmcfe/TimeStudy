@@ -272,13 +272,23 @@ describe('Phase 1 capture & workspace workflows', () => {
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
-  it('navigates all 9 views without crashing and toggles theme, unit, sidebar, simulation mode, and A3 mode', () => {
+  it('navigates all 10 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'exports'] as const;
+    const views = ['overview', 'variations', 'gantt', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'settings', 'exports'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
       expect(container.querySelector(`#view-${v}`)).not.toBeNull();
     }
+
+    // Methodology Settings preset test
+    fireEvent.click(container.querySelector('#nav-settings')!);
+    fireEvent.click(container.querySelector('[data-preset="classic-bte"]')!);
+    expect(store.state.project.methodology?.referenceBasis).toBe('mean');
+    expect(store.state.project.methodology?.pfdAllowancePct).toBe(12);
+    expect(container.querySelector('#kpi-meth-factor .v')?.textContent).toContain('1.120');
+    fireEvent.click(container.querySelector('#btn-meth-reset')!);
+    expect(store.state.project.methodology?.referenceBasis).toBe('lrt');
+    expect(store.state.project.methodology?.pfdAllowancePct).toBe(0);
 
     // Global Measured vs Simulation mode banner
     fireEvent.click(container.querySelector('#btn-mode-simulation')!);

@@ -47,12 +47,16 @@ export interface RegimeCapacity {
 }
 export interface CapacityResult { cycleSec: number; valid: boolean; rows: RegimeCapacity[]; minRegime?: ShiftRegime; demandPerWeek: number; }
 
-export function computeCapacity(t: TaktConfig, bottleneckSec: number): CapacityResult {
+export interface CapacityThresholds { meetsPct?: number; nearPct?: number; }
+
+export function computeCapacity(t: TaktConfig, bottleneckSec: number, thresholds?: CapacityThresholds): CapacityResult {
   const ct = safe(bottleneckSec);
   const valid = ct > 0;
   const net = netShiftSec(t); const oee = oeeFactor(t);
   const weeks = Math.max(0, safe(t.workingWeeksPerYear, 52));
   const dwk = demandPerWeek(t);
+  const meetsPct = Math.max(1, safe(thresholds?.meetsPct, 90));
+  const nearPct = Math.max(meetsPct, safe(thresholds?.nearPct, 100));
   const regimes = [...t.regimes].sort((a, b) => a.shiftsPerWeek - b.shiftsPerWeek);
   const rows: RegimeCapacity[] = regimes.map(regime => {
     const spw = Math.max(0, safe(regime.shiftsPerWeek));
@@ -61,7 +65,7 @@ export function computeCapacity(t: TaktConfig, bottleneckSec: number): CapacityR
     const weeklyNet = perShiftNet * spw;
     const weeklyTheo = perShiftTheo * spw;
     const util = weeklyNet > 0 ? (dwk / weeklyNet) * 100 : (dwk > 0 ? Infinity : 0);
-    const status: RegimeCapacity['status'] = !valid ? 'n/a' : util <= 90 ? 'meets' : util <= 100 ? 'near' : 'over';
+    const status: RegimeCapacity['status'] = !valid ? 'n/a' : util <= meetsPct ? 'meets' : util <= nearPct ? 'near' : 'over';
     return {
       regime, perHourTheo: valid ? 3600 / ct : 0, perHourNet: valid ? (3600 / ct) * oee : 0,
       perShiftTheo, perShiftNet, weeklyTheo, weeklyNet,
@@ -69,7 +73,7 @@ export function computeCapacity(t: TaktConfig, bottleneckSec: number): CapacityR
       utilizationPct: Number.isFinite(util) ? util : 9999, status,
     };
   });
-  const minRegime = valid ? rows.find(r => r.utilizationPct <= 100 && r.weeklyNet > 0)?.regime : undefined;
+  const minRegime = valid ? rows.find(r => r.utilizationPct <= nearPct && r.weeklyNet > 0)?.regime : undefined;
   return { cycleSec: ct, valid, rows, minRegime, demandPerWeek: dwk };
 }
 
@@ -96,11 +100,14 @@ export interface ModulatedRegimeRow {
 export function computeShiftModulatedCapacity(
   t: TaktConfig,
   specsByRegime: Record<string, ShiftSpec[]>,
+  thresholds?: CapacityThresholds,
 ): ModulatedRegimeRow[] {
   const nss = netShiftSec(t);
   const oee = oeeFactor(t);
   const weeks = Math.max(1, safe(t.workingWeeksPerYear, 47));
   const dWeek = demandPerWeek(t);
+  const meetsPct = Math.max(1, safe(thresholds?.meetsPct, 90));
+  const nearPct = Math.max(meetsPct, safe(thresholds?.nearPct, 100));
 
   return [...t.regimes].sort((a, b) => a.shiftsPerWeek - b.shiftsPerWeek).map(regime => {
     const spd = shiftsPerDayForRegime(regime);
@@ -118,7 +125,7 @@ export function computeShiftModulatedCapacity(
     const operatorsPerDay = shifts.reduce((s, x) => s + Math.max(0, x.operators), 0);
     const utilizationPct = weeklyNet > 0 ? (dWeek / weeklyNet) * 100 : dWeek > 0 ? Infinity : 0;
     const status: ModulatedRegimeRow['status'] =
-      weeklyNet <= 0 ? 'n/a' : utilizationPct <= 90 + 1e-9 ? 'meets' : utilizationPct <= 100 + 1e-9 ? 'near' : 'over';
+      weeklyNet <= 0 ? 'n/a' : utilizationPct <= meetsPct + 1e-9 ? 'meets' : utilizationPct <= nearPct + 1e-9 ? 'near' : 'over';
     return { regime, shiftsPerDay: spd, shifts, perDayNet, weeklyNet, monthlyNet, annualNet, operatorsPerDay, utilizationPct: Number.isFinite(utilizationPct) ? utilizationPct : 9999, status };
   });
 }

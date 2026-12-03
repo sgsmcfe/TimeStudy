@@ -20,8 +20,9 @@ export function CapacityTaktView() {
   const yamCur = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
   const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
   const baseYam = sim ? yamFut : yamCur;
-  const cap = useMemo(() => computeCapacity(t, baseYam.kpis.bottleneckSec), [t, baseYam]);
-  const capF = useMemo(() => computeCapacity(t, yamFut.kpis.bottleneckSec), [t, yamFut]);
+  const capThresh = useMemo(() => ({ meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.methodology?.capacityMeetsPct, project.methodology?.capacityNearPct]);
+  const cap = useMemo(() => computeCapacity(t, baseYam.kpis.bottleneckSec, capThresh), [t, baseYam, capThresh]);
+  const capF = useMemo(() => computeCapacity(t, yamFut.kpis.bottleneckSec, capThresh), [t, yamFut, capThresh]);
 
   // Build selectable Yamazumi scenarios for per-shift modulation
   const scenarioChoices = useMemo(() => {
@@ -52,7 +53,7 @@ export function CapacityTaktView() {
     return map;
   }, [t.regimes, project.kaizen.shiftScenarios, choiceMap, defaultChoiceId]);
 
-  const modulated = useMemo(() => computeShiftModulatedCapacity(t, specsByRegime), [t, specsByRegime]);
+  const modulated = useMemo(() => computeShiftModulatedCapacity(t, specsByRegime, capThresh), [t, specsByRegime, capThresh]);
 
   const setShiftScenario = (regimeId: RegimeId, shiftIdx: number, scenarioId: string, spd: number) => {
     store.commit(p => {

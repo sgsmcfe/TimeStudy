@@ -124,6 +124,11 @@ try {
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
 
+  // 8c. Methodology & Settings
+  await page.click('#nav-settings');
+  await page.waitForSelector('#view-settings');
+  await page.screenshot({ path: path.join(SHOTS, '10-settings.png') });
+
   // 9. Exports: verify Excel .xlsx download
   await page.click('#nav-exports');
   await page.waitForSelector('#view-exports');

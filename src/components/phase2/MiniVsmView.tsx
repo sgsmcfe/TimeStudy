@@ -9,7 +9,7 @@ import type { WipBuffer } from '../../types/domain';
 export function MiniVsmView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
-  const [pace, setPace] = useState<VsmPace>('takt');
+  const [pace, setPace] = useState<VsmPace>(project.methodology?.vsmDefaultPace ?? 'takt');
   const sim = project.kaizen.active;
   const v = useMemo(() => computeVsm(project, pace, a, { future: sim }), [project, pace, a, sim]);
   const stName = (id?: string) => project.stations.find(s => s.id === id)?.name ?? 'Unassigned';

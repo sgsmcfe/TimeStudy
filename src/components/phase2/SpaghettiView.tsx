@@ -44,8 +44,8 @@ export function SpaghettiView() {
     <div id="view-spaghetti">
       {pageTitle('Spaghetti Diagram', 'Operator walking paths generated automatically from station / location tags of each observation')}
       <div className="kpis">
-        <Kpi id="kpi-walk-piece" label={`Walking per piece`} value={`${conv(res.totalPerPiece).toFixed(1)} ${unit}`} sub={`cyclic ${conv(res.cyclicPerPiece).toFixed(1)} · off-cycle ${conv(res.offCyclePerPiece).toFixed(2)}`} />
-        <Kpi label="Walking per shift" value={`${(conv(res.perShift) / 1000).toFixed(2)} k${unit}`} />
+        <Kpi id="kpi-walk-piece" label={`Walking per piece`} value={`${conv(res.totalPerPiece).toFixed(1)} ${unit}`} sub={`≈ ${res.walkSecPerPiece.toFixed(1)} s @ ${res.walkingSpeedMps.toFixed(2)} m/s · cyclic ${conv(res.cyclicPerPiece).toFixed(1)}`} />
+        <Kpi label="Walking per shift" value={`${(conv(res.perShift) / 1000).toFixed(2)} k${unit}`} sub={`≈ ${(res.walkSecPerShift / 60).toFixed(1)} min / shift`} />
         <Kpi label="Trips analysed" value={res.tripCount} sub={`${res.cycleCount} cycle(s)`} />
         <Kpi label="Unmapped / blocked" value={`${res.unmappedTrips} / ${res.blockedPaths}`} tone={res.unmappedTrips || res.blockedPaths ? 'warn' : 'good'} sub="place missing blocks / free paths" />
       </div>

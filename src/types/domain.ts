@@ -135,11 +135,33 @@ export interface KaizenState {
   shiftScenarios?: Partial<Record<RegimeId, string[]>>;
 }
 
+export type ReferenceTimeBasis = 'lrt' | 'mean' | 'median' | 'min';
+
+export interface MethodologyConfig {
+  /** Default reference time basis used across Overview, Yamazumi, Gantt, VSM & Capacity. Default: 'lrt'. */
+  referenceBasis: ReferenceTimeBasis;
+  /** Performance rating % applied to manual operations (100 = normal pace; never applied to MACHINE). Default: 100. */
+  performanceRatingPct: number;
+  /** Personal, Fatigue & Delay (PFD) allowance % applied to manual operations (0 = raw measured; never applied to MACHINE). Default: 0. */
+  pfdAllowancePct: number;
+  /** Capacity utilization % threshold up to which a shift regime meets demand (green). Default: 90. */
+  capacityMeetsPct: number;
+  /** Capacity utilization % threshold up to which a shift regime is near limit (amber); above is over capacity (red). Default: 100. */
+  capacityNearPct: number;
+  /** Coefficient of Variation (CV %) threshold above which an operation is flagged as unstable/high-variation. Default: 15. */
+  cvWarningPct: number;
+  /** Operator walking speed in m/s used to convert Spaghetti walking distance into walking time. Default: 1.2. */
+  walkingSpeedMps: number;
+  /** Default VSM pace basis ('takt' | 'bottleneck'). Default: 'takt'. */
+  vsmDefaultPace: 'takt' | 'bottleneck';
+}
+
 export interface Project {
   id: string; name: string; description: string; schemaVersion: number;
   videos: VideoAsset[]; stations: Station[]; locations: Location[]; operators: Operator[];
   operations: Operation[]; observations: Observation[]; buffers: WipBuffer[]; mudaTags: MudaTag[];
-  layout: ShopfloorLayout; takt: TaktConfig; lrt: LrtConfig; timeUnit: TimeUnit; kaizen: KaizenState;
+  layout: ShopfloorLayout; takt: TaktConfig; lrt: LrtConfig; methodology?: MethodologyConfig;
+  timeUnit: TimeUnit; kaizen: KaizenState;
   updatedAt: number;
 }
 

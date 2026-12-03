@@ -1,5 +1,5 @@
 import type { Observation, Project } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, validObservation, type Analysis } from './statistics';
+import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, validObservation, type Analysis } from './statistics';
 import { OFF_STATION, UNASSIGNED } from './yamazumi';
 import { EPS } from './timeFormat';
 
@@ -73,8 +73,8 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const lane = get(key);
     const stId = primaryStation(project, op);
     const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
-    if (op.scope === 'off_cycle') { lane.offCycleSec += (analysis.offCycle[op.id]?.unitSec ?? 0) / par; continue; }
-    const baseDur = analysis.ops[op.id]?.lrt ?? 0;
+    if (op.scope === 'off_cycle') { lane.offCycleSec += standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology) / par; continue; }
+    const baseDur = referenceBaseSec(analysis.ops[op.id], op, project.methodology);
     const dur = (k ? (k.targetTimes[op.id] ?? (op.category !== 'VA' && op.category !== 'MACHINE' && k.reductionPct?.[op.id] ? baseDur * (1 - k.reductionPct[op.id]! / 100) : baseDur)) : baseDur) / par;
     const clock = clocks.get(key) ?? 0;
     if (op.category === 'MACHINE') {

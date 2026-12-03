@@ -1,6 +1,28 @@
-import type { LrtConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
+import type { Category, LrtConfig, MethodologyConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
 import { EPS, safe } from './timeFormat';
 import { computeTakt } from './capacity';
+
+/** Multiplier applied to manual operations: (Rating / 100) × (1 + PFD / 100). Equals 1.0 by default. */
+export function manualStandardFactor(m?: MethodologyConfig): number {
+  const rating = m && Number.isFinite(m.performanceRatingPct) ? Math.max(0.1, m.performanceRatingPct / 100) : 1;
+  const pfd = m && Number.isFinite(m.pfdAllowancePct) ? Math.max(0, m.pfdAllowancePct / 100) : 0;
+  return rating * (1 + pfd);
+}
+
+/** Standardize a duration: applies Performance Rating & PFD allowance to manual ops only (never to MACHINE). */
+export function standardizeManualSec(sec: number, category: Category, m?: MethodologyConfig): number {
+  const s = Math.max(0, safe(sec));
+  if (category === 'MACHINE') return s;
+  return s * manualStandardFactor(m);
+}
+
+/** Pick the configured reference time (LRT / Mean / Median / Min) for an operation and apply Rating & PFD if manual. */
+export function referenceBaseSec(st: OpStats | undefined, op: Pick<Operation, 'category'>, m?: MethodologyConfig): number {
+  if (!st) return 0;
+  const basis = m?.referenceBasis ?? 'lrt';
+  const raw = basis === 'mean' ? st.mean : basis === 'median' ? st.median : basis === 'min' ? st.min : st.lrt;
+  return standardizeManualSec(raw, op.category, m);
+}
 
 /** Duration of an observation in seconds (never negative / NaN). */
 export const rawDuration = (o: Pick<Observation, 'startSec' | 'endSec'>) => Math.max(0, safe(o.endSec) - safe(o.startSec));

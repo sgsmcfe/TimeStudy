@@ -11,6 +11,7 @@ import { SpaghettiView } from './components/phase2/SpaghettiView';
 import { MiniVsmView } from './components/phase2/MiniVsmView';
 import { CapacityTaktView } from './components/phase2/CapacityTaktView';
 import { PdcaView } from './components/phase2/PdcaView';
+import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { ExportsReportView } from './components/phase2/ExportsReportView';
 import { PipVideoModal } from './components/phase2/shared';
 
@@ -53,6 +54,7 @@ export function App() {
       case 'vsm': return <MiniVsmView />;
       case 'capacity': return <CapacityTaktView />;
       case 'pdca': return <PdcaView />;
+      case 'settings': return <MethodologySettingsView />;
       case 'exports': return <ExportsReportView />;
     }
   })();

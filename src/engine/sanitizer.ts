@@ -1,6 +1,6 @@
 import type { Project, Observation, Operation, LayoutBlock, Category, BatchMode } from '../types/domain';
 import { SCHEMA_VERSION } from '../types/domain';
-import { BUILTIN_MUDA, defaultKaizen, defaultLayout, defaultLrt, defaultTakt, DEFAULT_REGIMES } from '../data/defaults';
+import { BUILTIN_MUDA, defaultKaizen, defaultLayout, defaultLrt, defaultMethodology, defaultTakt, DEFAULT_REGIMES } from '../data/defaults';
 import { clamp, safe } from './timeFormat';
 import { normalizeBlock } from './spaghetti';
 
@@ -200,11 +200,25 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
   };
 
+  const mr = isObj(raw.methodology) ? raw.methodology : {}; const dm = defaultMethodology();
+  const capacityMeetsPct = clamp(num(mr.capacityMeetsPct, dm.capacityMeetsPct), 10, 100);
+  const capacityNearPct = clamp(num(mr.capacityNearPct, dm.capacityNearPct), capacityMeetsPct, 150);
+  const methodology = {
+    referenceBasis: oneOf(mr.referenceBasis, ['lrt', 'mean', 'median', 'min'] as const, dm.referenceBasis),
+    performanceRatingPct: clamp(num(mr.performanceRatingPct, dm.performanceRatingPct), 50, 200),
+    pfdAllowancePct: clamp(num(mr.pfdAllowancePct, dm.pfdAllowancePct), 0, 50),
+    capacityMeetsPct,
+    capacityNearPct,
+    cvWarningPct: clamp(num(mr.cvWarningPct, dm.cvWarningPct), 1, 100),
+    walkingSpeedMps: clamp(num(mr.walkingSpeedMps, dm.walkingSpeedMps), 0.3, 3.0),
+    vsmDefaultPace: oneOf(mr.vsmDefaultPace, ['takt', 'bottleneck'] as const, dm.vsmDefaultPace),
+  };
+
   const project: Project = {
     id: str(raw.id) || `prj-${Date.now().toString(36)}`, name: str(raw.name, 'Imported Study'), description: str(raw.description), schemaVersion: SCHEMA_VERSION,
     videos, stations, locations, operators, operations, observations, buffers, mudaTags,
     layout: { unitSystem: oneOf(lraw.unitSystem, ['metric_25cm', 'imperial_1ft'] as const, 'metric_25cm'), gridCols: cols, gridRows: rows, blocks, backgroundImage: bg },
-    takt, lrt, timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'mmss'] as const, 'sec'), kaizen, updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
+    takt, lrt, methodology, timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'mmss'] as const, 'sec'), kaizen, updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
   };
   return { project, warnings };
 }

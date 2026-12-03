@@ -189,4 +189,20 @@ describe('analyze: variations ↔ Mudas', () => {
     expect(a.ops['a']!.lrt).toBeCloseTo(32, 6);
     expect(a.ops['a']!.mean).toBeCloseTo(32, 6);
   });
+  it('applies Performance Rating & PFD allowance to manual ops only (never MACHINE) and honors referenceBasis', async () => {
+    const { manualStandardFactor, standardizeManualSec, referenceBaseSec } = await import('../statistics');
+    const meth = { referenceBasis: 'mean' as const, performanceRatingPct: 110, pfdAllowancePct: 10, capacityMeetsPct: 90, capacityNearPct: 100, cvWarningPct: 15, walkingSpeedMps: 1.2, vsmDefaultPace: 'takt' as const };
+    expect(manualStandardFactor(meth)).toBeCloseTo(1.21, 6);
+    expect(standardizeManualSec(10, 'VA', meth)).toBeCloseTo(12.1, 6);
+    expect(standardizeManualSec(10, 'MACHINE', meth)).toBeCloseTo(10, 6);
+    const p = proj(); p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [op('va', 1, { category: 'VA' }), op('mc', 2, { category: 'MACHINE' })];
+    p.observations = [
+      obs('1', 'va', 'o1', 0, 10), obs('2', 'va', 'o1', 10, 20), obs('3', 'va', 'o1', 20, 36), // LRT=10, Mean=12
+      obs('4', 'mc', 'o1', 40, 50), obs('5', 'mc', 'o1', 50, 60),
+    ];
+    const a = analyze(p);
+    expect(referenceBaseSec(a.ops['va'], p.operations[0]!, meth)).toBeCloseTo(12 * 1.21, 6);
+    expect(referenceBaseSec(a.ops['mc'], p.operations[1]!, meth)).toBeCloseTo(10, 6);
+  });
 });

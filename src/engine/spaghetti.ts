@@ -100,7 +100,9 @@ export interface Corridor { a: string; b: string; trips: number; meters: number;
 export interface Flow { from: string; to: string; kind: 'cyclic' | 'offcycle'; count: number; meters: number; points: Pt[]; blocked: boolean; }
 export interface SpaghettiResult {
   trips: Trip[]; flows: Flow[]; corridors: Corridor[]; cycleCount: number; unmappedTrips: number; blockedPaths: number;
-  cyclicMeters: number; cyclicPerPiece: number; offCyclePerPiece: number; totalPerPiece: number; perShift: number; tripCount: number; byOperator: Record<string, number>;
+  cyclicMeters: number; cyclicPerPiece: number; offCyclePerPiece: number; totalPerPiece: number; perShift: number;
+  walkSecPerPiece: number; walkSecPerShift: number; walkingSpeedMps: number;
+  tripCount: number; byOperator: Record<string, number>;
   nodeLabels: Record<string, string>;
 }
 
@@ -178,9 +180,12 @@ export function computeSpaghetti(project: Project, opts: SpaghettiOptions, analy
     c.trips += 1; c.meters += t.meters; corMap.set(ck, c);
     byOperator[t.operatorId] = (byOperator[t.operatorId] ?? 0) + t.meters * (t.kind === 'cyclic' ? 1 / cycleCount : t.weight);
   }
+  const walkingSpeedMps = Math.max(0.1, project.methodology?.walkingSpeedMps ?? 1.2);
+  const perShift = totalPerPiece * piecesPerShift;
   return {
     trips, flows: [...flowMap.values()], corridors: [...corMap.values()].sort((x, y) => y.meters - x.meters || y.trips - x.trips), cycleCount, unmappedTrips: unmapped,
-    blockedPaths: trips.filter(t => t.blocked).length, cyclicMeters, cyclicPerPiece, offCyclePerPiece: offPerPiece, totalPerPiece, perShift: totalPerPiece * piecesPerShift,
+    blockedPaths: trips.filter(t => t.blocked).length, cyclicMeters, cyclicPerPiece, offCyclePerPiece: offPerPiece, totalPerPiece, perShift,
+    walkSecPerPiece: totalPerPiece / walkingSpeedMps, walkSecPerShift: perShift / walkingSpeedMps, walkingSpeedMps,
     tripCount: cyclicTrips.length, byOperator, nodeLabels,
   };
 }

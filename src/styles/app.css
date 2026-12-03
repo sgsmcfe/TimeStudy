@@ -117,5 +117,8 @@ svg.chart .axis { stroke: var(--border-strong); } svg.chart .grid { stroke: var(
 .yam-bar { cursor: grab; }
 .a3 .content { padding: 22px; } .a3 .kpi .v { font-size: 30px; }
 .layout-grid { touch-action: none; user-select: none; }
+.method-def { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 11px; font-size: 12px; line-height: 1.5; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
+.method-def code { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-family: var(--mono); font-size: 11px; color: var(--text); }
+.method-live { background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); padding: 7px 10px; font-size: 12px; color: var(--text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 900px) { .app { grid-template-columns: var(--sidebar-w-collapsed) 1fr !important; } .p1-side { width: 280px; } }

@@ -1,4 +1,4 @@
-import type { MudaTag, Project, ShiftRegime, TaktConfig, LrtConfig, KaizenState, ShopfloorLayout } from '../types/domain';
+import type { MudaTag, Project, ShiftRegime, TaktConfig, LrtConfig, KaizenState, ShopfloorLayout, MethodologyConfig } from '../types/domain';
 import { SCHEMA_VERSION } from '../types/domain';
 
 export const BUILTIN_MUDA: MudaTag[] = [
@@ -26,6 +26,16 @@ export const defaultTakt = (): TaktConfig => ({
   regimes: DEFAULT_REGIMES.map(r => ({ ...r })), targetCyclePct: 85,
 });
 export const defaultLrt = (): LrtConfig => ({ tolerancePct: 5, toleranceSec: 0.3, minRepeats: 2, variationThresholdPct: 15 });
+export const defaultMethodology = (): MethodologyConfig => ({
+  referenceBasis: 'lrt',
+  performanceRatingPct: 100,
+  pfdAllowancePct: 0,
+  capacityMeetsPct: 90,
+  capacityNearPct: 100,
+  cvWarningPct: 15,
+  walkingSpeedMps: 1.2,
+  vsmDefaultPace: 'takt',
+});
 export const defaultKaizen = (): KaizenState => ({ active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {} });
 export const defaultLayout = (): ShopfloorLayout => ({ unitSystem: 'metric_25cm', gridCols: 60, gridRows: 40, blocks: [] });
 
@@ -37,6 +47,7 @@ export function emptyProject(name = 'New Study'): Project {
     id: uid('prj'), name, description: '', schemaVersion: SCHEMA_VERSION,
     videos: [], stations: [], locations: [], operators: [], operations: [], observations: [], buffers: [],
     mudaTags: BUILTIN_MUDA.map(m => ({ ...m })), layout: defaultLayout(), takt: defaultTakt(), lrt: defaultLrt(),
+    methodology: defaultMethodology(),
     timeUnit: 'sec', kaizen: defaultKaizen(), updatedAt: Date.now(),
   };
 }

@@ -1,5 +1,5 @@
 import type { Category, KaizenState, Operation, Project, StaffingScenario } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
+import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, type Analysis } from './statistics';
 import { computeCapacity, computeTakt } from './capacity';
 import { clamp, EPS } from './timeFormat';
 
@@ -42,15 +42,18 @@ const emptyBar = (key: string, label: string, kind: YamBar['kind']): YamBar =>
 export function computeOpKaizen(project: Project, op: Operation, metric: YamMetric, analysis: Analysis, applyKaizen: boolean): OpKaizenPreview {
   const isOff = op.scope === 'off_cycle';
   let beforeBase = 0; let beforeVariation = 0;
-  if (isOff) beforeBase = analysis.offCycle[op.id]?.unitSec ?? 0;
+  if (isOff) beforeBase = standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology);
   else {
     const s = analysis.ops[op.id];
     if (s) {
       switch (metric) {
-        case 'lrt': beforeBase = s.lrt; break;
-        case 'lrt_var': beforeBase = s.lrt; beforeVariation = s.meanExcess; break;
-        case 'mean': beforeBase = s.mean; break;
-        case 'max': beforeBase = s.max; break;
+        case 'lrt': beforeBase = referenceBaseSec(s, op, project.methodology); break;
+        case 'lrt_var':
+          beforeBase = referenceBaseSec(s, op, project.methodology);
+          beforeVariation = standardizeManualSec(s.meanExcess, op.category, project.methodology);
+          break;
+        case 'mean': beforeBase = standardizeManualSec(s.mean, op.category, project.methodology); break;
+        case 'max': beforeBase = standardizeManualSec(s.max, op.category, project.methodology); break;
       }
     }
   }

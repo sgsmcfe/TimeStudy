@@ -16,8 +16,8 @@ export function ExecutiveOverview() {
   const takt = computeTakt(project.takt);
   const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: sim }, a), [project, sim, a]);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
-  const vsm = useMemo(() => computeVsm(project, 'takt', a, { future: sim }), [project, sim, a]);
-  const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec), [project.takt, yam]);
+  const vsm = useMemo(() => computeVsm(project, project.methodology?.vsmDefaultPace ?? 'takt', a, { future: sim }), [project, sim, a]);
+  const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.takt, project.methodology, yam]);
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   return (

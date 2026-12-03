@@ -11,10 +11,10 @@ import {
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
-export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'exports';
+export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
 export const VIEW_LABELS: Record<ViewId, string> = {
   phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', yamazumi: 'Yamazumi & Balance',
-  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', exports: 'Exports & Report',
+  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', settings: 'Methodology & Settings', exports: 'Exports & Report',
 };
 
 export interface PipClip { videoId: string; startSec: number; endSec: number; obsId?: string; }
