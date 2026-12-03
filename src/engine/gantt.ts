@@ -1,6 +1,6 @@
 import type { Observation, Project } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, validObservation, type Analysis } from './statistics';
-import { OFF_STATION, UNASSIGNED } from './yamazumi';
+import { computeOpKaizen, OFF_STATION, UNASSIGNED } from './yamazumi';
 import { isDecoupledByBuffer, topologicalSortOps } from './pert';
 import { EPS } from './timeFormat';
 
@@ -93,9 +93,12 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const stId = primaryStation(project, op);
     const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
     const isShared = !!stId && sharedStationIds.has(stId);
-    if (op.scope === 'off_cycle') { lane.offCycleSec += standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology) / par; continue; }
-    const baseDur = referenceBaseSec(analysis.ops[op.id], op, project.methodology);
-    const dur = (k ? (k.targetTimes[op.id] ?? (op.category !== 'VA' && op.category !== 'MACHINE' && k.reductionPct?.[op.id] ? baseDur * (1 - k.reductionPct[op.id]! / 100) : baseDur)) : baseDur) / par;
+    if (op.scope === 'off_cycle') {
+      const offDur = future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology);
+      lane.offCycleSec += offDur / par;
+      continue;
+    }
+    const dur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
     const clock = clocks.get(key) ?? 0;
 
     // PERT precedence check: wait for all non-buffer-decoupled predecessors to finish

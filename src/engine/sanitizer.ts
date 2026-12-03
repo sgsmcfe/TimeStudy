@@ -171,7 +171,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     id: str(a.id),
     title: str(a.title, 'Kaizen action'),
     phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
-    source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'spaghetti', 'vsm', 'capacity', 'general'] as const, 'general'),
+    source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'pert', 'spaghetti', 'vsm', 'capacity', 'general'] as const, 'general'),
     owner: str(a.owner),
     dueDate: str(a.dueDate),
     operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],

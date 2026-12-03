@@ -88,11 +88,11 @@ describe('PERT / CPM & Shared Baton Zones', () => {
 
   it('auto-balances Shared Baton Zone tasks to whichever eligible operator has free time', () => {
     const p = buildDiamond();
-    // Fixed load: op1 has A=10s; op2 has 0s. Shared ST2 ops: B=20s, C=8s, D=5s.
-    // Auto-balance assigns B(20s)->op2 (op1=10, op2=20), C(8s)->op1 (op1=18, op2=20), D(5s)->op1 (op1=23, op2=20)
+    // Fixed load: op1 has A=10s; op2 has 0s. Shared ST2 ops: B=20s (after A), C=8s (after A), D=5s (after B & C).
+    // Auto-balance assigns B->op2 (op1=10, op2=20), C->op1 (op1=18, op2=20), and D->op2 to respect unbuffered B->D precedence!
     const moves = autoBalanceSharedZones(p, { metric: 'lrt', includeOffCycle: false });
     expect(moves['B']).toBe('op2');
     expect(moves['C']).toBe('op1');
-    expect(moves['D']).toBe('op1');
+    expect(moves['D']).toBe('op2');
   });
 });

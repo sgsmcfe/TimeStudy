@@ -1,7 +1,7 @@
 import type { Category, KaizenState, Operation, Project, StaffingScenario } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, type Analysis } from './statistics';
 import { computeCapacity, computeTakt } from './capacity';
-import { topologicalSortOps } from './pert';
+import { isDecoupledByBuffer, topologicalSortOps } from './pert';
 import { clamp, EPS } from './timeFormat';
 
 export type YamView = 'operator' | 'station';
@@ -378,7 +378,11 @@ export function generateStaffingScenarios(
       return true;
     });
   if (!ops.length) return [];
-  const weights = ops.map(op => computeOpKaizen(project, op, opts.metric, analysis, true).afterSec);
+  const weights = ops.map(op => {
+    const stId = primaryStation(project, op);
+    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    return computeOpKaizen(project, op, opts.metric, analysis, true).afterSec / par;
+  });
   const cap = clamp(Math.floor(maxOperators), 1, Math.min(12, ops.length));
   const out: StaffingScenario[] = [];
   for (let n = 1; n <= cap; n++) {
@@ -406,7 +410,7 @@ export function generateStaffingScenarios(
 /**
  * Auto-balance operations belonging to Shared / Baton Zone stations (`sharedOperatorIds.length >= 2`):
  * assigns each shared-station operation (in PERT topological order) to the eligible operator
- * with the lowest current load (whoever has the most free time ahead).
+ * with the lowest current load while respecting non-buffered PERT precedence order.
  */
 export function autoBalanceSharedZones(
   project: Project,
@@ -417,6 +421,9 @@ export function autoBalanceSharedZones(
   const sharedStations = new Map(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => [s.id, s.sharedOperatorIds!]));
   if (!sharedStations.size) return moves;
 
+  const opRank = new Map<string, number>();
+  project.operators.forEach((o, i) => opRank.set(o.id, i));
+  const opById = new Map(project.operations.map(o => [o.id, o]));
   const loads = new Map<string, number>();
   project.operators.forEach(o => loads.set(o.id, 0));
 
@@ -424,6 +431,7 @@ export function autoBalanceSharedZones(
   const offCycleOrdered = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   const allOps = [...cyclicOrdered, ...offCycleOrdered];
 
+  const assignedOp = new Map<string, string>();
   const sharedOps: { op: Operation; eligible: string[]; dur: number }[] = [];
   for (const op of allOps) {
     const isOff = op.scope === 'off_cycle';
@@ -438,19 +446,30 @@ export function autoBalanceSharedZones(
       sharedOps.push({ op, eligible, dur });
     } else {
       const opKey = moves[op.id] || primaryOperator(project, op) || UNASSIGNED;
+      assignedOp.set(op.id, opKey);
       loads.set(opKey, (loads.get(opKey) ?? 0) + dur);
     }
   }
 
   for (const { op, eligible, dur } of sharedOps) {
-    // Pick the eligible operator with the lowest accumulated load
-    let best = eligible[0]!;
+    // Respect unbuffered PERT predecessors: cannot assign to an operator with rank < pred's operator rank
+    let minRank = 0;
+    for (const pid of op.predecessorIds ?? []) {
+      const predOp = opById.get(pid);
+      if (!predOp || isDecoupledByBuffer(project, predOp, op)) continue;
+      const pOpKey = assignedOp.get(pid) ?? moves[pid] ?? primaryOperator(project, predOp);
+      if (pOpKey && opRank.has(pOpKey)) minRank = Math.max(minRank, opRank.get(pOpKey)!);
+    }
+    const validEligible = eligible.filter(eid => (opRank.get(eid) ?? 0) >= minRank);
+    const pool = validEligible.length ? validEligible : eligible;
+    let best = pool[0]!;
     let bestLoad = loads.get(best) ?? 0;
-    for (const eid of eligible) {
+    for (const eid of pool) {
       const l = loads.get(eid) ?? 0;
       if (l < bestLoad - EPS) { best = eid; bestLoad = l; }
     }
     moves[op.id] = best;
+    assignedOp.set(op.id, best);
     loads.set(best, bestLoad + dur);
   }
   return moves;
@@ -473,7 +492,7 @@ export function evaluateScenario(
   analysis: Analysis = analyze(project),
 ): ScenarioEval {
   const yam = computeYamazumi(project, { view: 'operator', metric: opts.metric, includeOffCycle: opts.includeOffCycle, showMachine: opts.showMachine, future: true, scenario }, analysis);
-  const cap = computeCapacity(project.takt, yam.kpis.bottleneckSec);
+  const cap = computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct });
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime) ?? cap.rows[0];
   return {
     scenario,

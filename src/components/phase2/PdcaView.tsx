@@ -12,6 +12,7 @@ const SOURCES: { v: 'all' | PdcaSource; l: string }[] = [
   { v: 'muda', l: 'Mudas' },
   { v: 'yamazumi', l: 'Yamazumi' },
   { v: 'gantt', l: 'Gantt' },
+  { v: 'pert', l: 'PERT' },
   { v: 'spaghetti', l: 'Spaghetti' },
   { v: 'vsm', l: 'Mini-VSM' },
   { v: 'capacity', l: 'Capacity' },

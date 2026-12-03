@@ -7,6 +7,8 @@ import { computeYamazumi } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeVsm } from '../../engine/vsm';
 import { computeCapacity, computeTakt } from '../../engine/capacity';
+import { manualStandardFactor, primaryOperator } from '../../engine/statistics';
+import { checkPrecedenceViolations } from '../../engine/pert';
 import { fmtInt } from '../../engine/timeFormat';
 
 export function ExecutiveOverview() {
@@ -20,9 +22,33 @@ export function ExecutiveOverview() {
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.takt, project.methodology, yam]);
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  const stdFactor = manualStandardFactor(project.methodology);
+  const pertViolations = useMemo(() => {
+    const barRank: Record<string, number> = {};
+    project.operators.forEach((o, i) => { barRank[o.id] = i; });
+    const opToBar: Record<string, string> = {};
+    for (const op of project.operations) {
+      if (op.scope !== 'cyclic') continue;
+      opToBar[op.id] = (sim ? project.kaizen.moves[op.id] : undefined) || primaryOperator(project, op) || '';
+    }
+    return checkPrecedenceViolations(project, opToBar, barRank, k => project.operators.find(o => o.id === k)?.name ?? k);
+  }, [project, sim]);
+  const methNote = stdFactor !== 1 || (project.methodology?.referenceBasis && project.methodology.referenceBasis !== 'lrt')
+    ? ` · Method: ${(project.methodology?.referenceBasis ?? 'lrt').toUpperCase()} ×${stdFactor.toFixed(2)}`
+    : '';
   return (
     <div id="view-overview">
-      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)`)}
+      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)${methNote}`)}
+      {pertViolations.length > 0 ? (
+        <div className="card" style={{ borderColor: 'var(--muda)', background: 'color-mix(in srgb, var(--muda) 8%, var(--panel))', marginBottom: 12 }}>
+          <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12 }}>
+            <b style={{ color: 'var(--muda)' }}>⛔ {pertViolations.length} PERT Precedence Violation(s)</b>
+            <span className="muted">({pertViolations.map(v => `${v.toName} before ${v.fromName}`).join('; ')})</span>
+            <span className="spacer" />
+            <button className="btn sm" onClick={() => store.setView('pert')}>Fix in PERT →</button>
+          </div>
+        </div>
+      ) : null}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
         <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />

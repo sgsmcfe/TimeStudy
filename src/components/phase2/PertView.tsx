@@ -160,7 +160,7 @@ export function PertView() {
                 className="btn sm"
                 onClick={() => store.addPdcaAction({
                   title: `Reduce PERT critical path (${fmt(pert.projectDurationSec)})`,
-                  source: 'gantt',
+                  source: 'pert',
                   operationIds: pert.criticalPathIds,
                   reductionMode: 'pct',
                   reductionValue: 15,
@@ -343,7 +343,7 @@ export function PertView() {
                         className="btn sm ghost"
                         onClick={() => store.addPdcaAction({
                           title: `Shorten critical task "${n.op.name}"`,
-                          source: 'gantt',
+                          source: 'pert',
                           operationIds: [n.op.id],
                           reductionMode: 'pct',
                           reductionValue: 15,

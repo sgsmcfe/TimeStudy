@@ -1,15 +1,17 @@
 import * as XLSX from 'xlsx';
 import type { Project } from '../types/domain';
-import { analyze, validObservation, rawDuration, unitTime } from '../engine/statistics';
+import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor } from '../engine/statistics';
 import { computeYamazumi, evaluateScenario } from '../engine/yamazumi';
 import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
 import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
+import { computePert } from '../engine/pert';
+import { defaultMethodology } from '../data/defaults';
 import { round } from '../engine/timeFormat';
 
 export const SHEET_NAMES = [
   'Summary & KPIs', 'Raw Observations', 'Operation Stats', 'Muda Pareto', 'Yamazumi Data',
-  'Spaghetti & Travel', 'WIP & Mini-VSM', 'Capacity & Shifts', 'Kaizen Action Plan',
+  'Spaghetti & Travel', 'WIP & Mini-VSM', 'Capacity & Shifts', 'Kaizen Action Plan', 'PERT & Methodology',
 ] as const;
 
 type Row = (string | number | boolean)[];
@@ -17,37 +19,50 @@ const sheet = (rows: Row[]) => XLSX.utils.aoa_to_sheet(rows.length ? rows : [['(
 
 export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const a = analyze(project);
+  const meth = { ...defaultMethodology(), ...(project.methodology ?? {}) };
+  const sim = project.kaizen.active;
   const takt = computeTakt(project.takt);
   const yamOp = computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
+  const yamFut = computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a);
   const yamSt = computeYamazumi(project, { view: 'station', metric: 'lrt', includeOffCycle: true }, a);
   const spag = computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a);
-  const vsm = computeVsm(project, 'takt', a);
-  const cap = computeCapacity(project.takt, yamOp.kpis.bottleneckSec);
+  const vsm = computeVsm(project, meth.vsmDefaultPace, a, { future: sim });
+  const cap = computeCapacity(project.takt, (sim ? yamFut : yamOp).kpis.bottleneckSec, { meetsPct: meth.capacityMeetsPct, nearPct: meth.capacityNearPct });
+  const pert = computePert(project, a, { future: sim, respectBuffers: true });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opName2 = (id?: string) => (id ? opName(id) : '');
   const operator = (id?: string) => project.operators.find(o => o.id === id)?.name ?? '';
   const station = (id?: string) => project.stations.find(s => s.id === id)?.name ?? '';
-  const location = (id?: string) => project.locations.find(s => s.id === id)?.name ?? '';
+  const location = (id?: string) => project.locations.find(l => l.id === id)?.name ?? '';
+  const r = (n: number) => round(n, 2);
   const muda = (ids: string[], durs?: Record<string, number>) => ids.map(i => {
     const name = project.mudaTags.find(m => m.id === i)?.name ?? i;
     const d = durs?.[i];
     return typeof d === 'number' && Number.isFinite(d) ? `${name} (${r(d)}s)` : name;
   }).join(', ');
-  const r = (n: number) => round(n, 2);
 
   const wb = XLSX.utils.book_new();
 
   const summary: Row[] = [
-    ['TimeStudy export', project.name], ['Exported at', new Date().toISOString()], [],
+    ['TimeStudy export', project.name], ['Exported at', new Date().toISOString()],
+    ['Active mode', sim ? 'Kaizen Simulation' : 'Measured'],
+    ['Methodology', `${meth.referenceBasis.toUpperCase()} · Rating ${meth.performanceRatingPct}% · PFD +${meth.pfdAllowancePct}% (×${round(manualStandardFactor(meth), 3)})`], [],
     ['KPI', 'Value'],
-    ['Takt time (s)', r(takt.taktSec)], ['Bottleneck (s)', r(yamOp.kpis.bottleneckSec)],
-    ['Sum of loads (s)', r(yamOp.kpis.sumLoad)], ['Line balance efficiency (%)', r(yamOp.kpis.lbePct)],
-    ['Theoretical headcount', r(yamOp.kpis.headcountRaw)], ['Headcount (rounded up)', yamOp.kpis.headcount],
-    ['VA share (%)', r(yamOp.kpis.vaPct)], ['Off-cycle share (%)', r(yamOp.kpis.offCyclePct)],
+    ['Takt time (s)', r(takt.taktSec)],
+    ['Bottleneck — Measured (s)', r(yamOp.kpis.bottleneckSec)],
+    ['Bottleneck — Future Simulation (s)', r(yamFut.kpis.bottleneckSec)],
+    ['Sum of loads (s)', r((sim ? yamFut : yamOp).kpis.sumLoad)],
+    ['Line balance efficiency (%)', r((sim ? yamFut : yamOp).kpis.lbePct)],
+    ['Theoretical headcount', r((sim ? yamFut : yamOp).kpis.headcountRaw)],
+    ['Headcount (rounded up)', (sim ? yamFut : yamOp).kpis.headcount],
+    ['VA share (%)', r((sim ? yamFut : yamOp).kpis.vaPct)],
+    ['Off-cycle share (%)', r((sim ? yamFut : yamOp).kpis.offCyclePct)],
     ['Total lost time vs LRT (s)', r(a.totalLostSec)], ['Unexplained lost time (s)', r(a.unexplainedLostSec)],
+    ['PERT critical path (s)', r(pert.projectDurationSec)],
     ['Observations', project.observations.length], ['Operations', project.operations.length],
     ['Operators', project.operators.length], ['Stations', project.stations.length],
-    ['Walking per piece (m)', r(spag.totalPerPiece)], ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)],
+    ['Walking per piece (m)', r(spag.totalPerPiece)], ['Walking time per piece (s)', r(spag.walkSecPerPiece)],
+    ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)],
   ];
   XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
 
@@ -71,13 +86,13 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   XLSX.utils.book_append_sheet(wb, sheet(par), SHEET_NAMES[3]);
 
   const yam: Row[] = [['View', 'Bar', 'VA (s)', 'NNVA (s)', 'Muda (s)', 'Machine (s)', 'Off-cycle (s)', 'Variation (s)', 'Total (s)', 'Takt (s)', 'Over takt']];
-  for (const [vn, y] of [['Operator', yamOp], ['Station', yamSt]] as const)
+  for (const [vn, y] of [['Operator (Measured)', yamOp], ['Operator (Simulation)', yamFut], ['Station (Measured)', yamSt]] as const)
     for (const b of y.bars) yam.push([vn, b.label, r(b.va), r(b.nnva), r(b.muda), r(b.machine), r(b.offCycle), r(b.variation), r(b.total), r(y.kpis.taktSec), b.total > y.kpis.taktSec]);
   XLSX.utils.book_append_sheet(wb, sheet(yam), SHEET_NAMES[4]);
 
   const sp: Row[] = [['From', 'To', 'Kind', 'Count', 'Meters / trip', 'Path blocked']];
   for (const f of spag.flows) sp.push([spag.nodeLabels[f.from] ?? f.from, spag.nodeLabels[f.to] ?? f.to, f.kind, f.count, r(f.meters), f.blocked]);
-  sp.push([], ['Cyclic m/piece', r(spag.cyclicPerPiece)], ['Off-cycle m/piece', r(spag.offCyclePerPiece)], ['Total m/piece', r(spag.totalPerPiece)], ['Total m/shift', r(spag.perShift)]);
+  sp.push([], ['Cyclic m/piece', r(spag.cyclicPerPiece)], ['Off-cycle m/piece', r(spag.offCyclePerPiece)], ['Total m/piece', r(spag.totalPerPiece)], ['Walk sec/piece', r(spag.walkSecPerPiece)], ['Total m/shift', r(spag.perShift)], ['Walk min/shift', r(spag.walkSecPerShift / 60)]);
   for (const [k, v] of Object.entries(spag.byOperator)) sp.push([`Operator ${operator(k) || k} (m)`, r(v)]);
   XLSX.utils.book_append_sheet(wb, sheet(sp), SHEET_NAMES[5]);
 
@@ -101,10 +116,10 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const kz: Row[] = [];
   const pdca = project.kaizen.pdca ?? [];
   if (pdca.length) {
-    kz.push(['PDCA Action Plan'], ['Phase', 'Title', 'Owner', 'Due date', 'Operations', 'Target Muda', 'Est. gain', 'Simulated', 'Note']);
+    kz.push(['PDCA Action Plan'], ['Phase', 'Source', 'Title', 'Owner', 'Due date', 'Operations', 'Target Muda', 'Est. gain', 'Simulated', 'Note']);
     for (const act of pdca) {
       kz.push([
-        act.phase, act.title, act.owner, act.dueDate,
+        act.phase, act.source ?? 'general', act.title, act.owner, act.dueDate,
         act.operationIds.map(opName).join(', '),
         act.mudaTagId ? (project.mudaTags.find(m => m.id === act.mudaTagId)?.name ?? act.mudaTagId) : '',
         act.reductionMode === 'pct' ? `-${r(act.reductionValue)}%` : `-${r(act.reductionValue)}s`,
@@ -116,6 +131,37 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   kz.push(['Operation', 'Note', 'Muda', 'Lost (s)', 'Video', 'At (s)']);
   for (const k of a.kaizen) kz.push([opName2(k.operationId), k.note, k.mudaNames.join(', '), r(k.lostSec), project.videos.find(v => v.id === k.videoId)?.name ?? '', k.startSec === undefined ? '' : r(k.startSec)]);
   XLSX.utils.book_append_sheet(wb, sheet(kz), SHEET_NAMES[8]);
+
+  const pm: Row[] = [
+    ['PERT & Precedence Network'],
+    ['Operation', 'Duration (s)', 'Predecessors', 'ES (s)', 'EF (s)', 'LS (s)', 'LF (s)', 'Slack (s)', 'Critical', 'Shared Baton Zone'],
+    ...pert.nodes.map(n => [
+      n.op.name, r(n.durationSec), n.predecessorIds.map(opName).join(', '),
+      r(n.es), r(n.ef), r(n.ls), r(n.lf), r(n.slack), n.critical, n.sharedStation,
+    ]),
+    [],
+    ['Calculation Methodology Parameters'],
+    ['Reference basis', meth.referenceBasis],
+    ['Performance rating (%)', meth.performanceRatingPct],
+    ['PFD allowance (%)', meth.pfdAllowancePct],
+    ['Manual std multiplier', round(manualStandardFactor(meth), 4)],
+    ['LRT tolerance (%)', project.lrt.tolerancePct],
+    ['LRT tolerance (s)', project.lrt.toleranceSec],
+    ['LRT min repeats', project.lrt.minRepeats],
+    ['Spike threshold (%)', project.lrt.variationThresholdPct],
+    ['CV % warning', meth.cvWarningPct],
+    ['Capacity meets <= (%)', meth.capacityMeetsPct],
+    ['Capacity near <= (%)', meth.capacityNearPct],
+    ['Walking speed (m/s)', meth.walkingSpeedMps],
+    ['VSM default pace', meth.vsmDefaultPace],
+    [],
+    ['Shared Baton Zones'],
+    ['Station', 'Eligible Operators', 'Parallel Count'],
+    ...project.stations.map(s => [
+      s.name, (s.sharedOperatorIds ?? []).map(operator).join(', '), project.kaizen.stationParallel?.[s.id] ?? 1,
+    ]),
+  ];
+  XLSX.utils.book_append_sheet(wb, sheet(pm), SHEET_NAMES[9]);
 
   void validObservation;
   return wb;

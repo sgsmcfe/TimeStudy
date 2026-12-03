@@ -79,7 +79,7 @@ export interface TaktConfig {
 export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
 
 export type PdcaPhase = 'P' | 'D' | 'C' | 'A';
-export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'spaghetti' | 'vsm' | 'capacity' | 'general';
+export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'pert' | 'spaghetti' | 'vsm' | 'capacity' | 'general';
 export interface PdcaAction {
   id: string;
   title: string;

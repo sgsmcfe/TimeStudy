@@ -7,7 +7,7 @@ import { emptyProject } from '../../data/defaults';
 import { MemoryKV, ProjectStore, FolderAutosaver, projectFileName, serializeProject, importProjectText } from '../../storage/persistence';
 
 describe('excel export', () => {
-  it('produces 9 sheets that round-trip through SheetJS (demo)', () => {
+  it('produces 10 sheets that round-trip through SheetJS (demo)', () => {
     const buf = workbookToBuffer(buildStudyWorkbook(buildDemoProject()));
     const wb = XLSX.read(buf, { type: 'array' });
     expect(wb.SheetNames).toEqual([...SHEET_NAMES]);
@@ -18,7 +18,7 @@ describe('excel export', () => {
   });
   it('does not crash on an empty project', () => {
     const wb = XLSX.read(workbookToBuffer(buildStudyWorkbook(emptyProject('x'))), { type: 'array' });
-    expect(wb.SheetNames.length).toBe(9);
+    expect(wb.SheetNames.length).toBe(SHEET_NAMES.length);
   });
   it('sanitizes file names', () => {
     expect(safeFileName('a/b:c*?')).toBe('a_b_c');

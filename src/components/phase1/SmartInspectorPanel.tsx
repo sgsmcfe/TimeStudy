@@ -6,6 +6,7 @@ import {
 } from '../../state/actions';
 import { Check, NumField } from '../common';
 import { timecode } from '../../engine/timeFormat';
+import { wouldCreateCycle } from '../../engine/pert';
 import type { BatchMode, Category, FrequencyMode, LocationKind, Operation } from '../../types/domain';
 
 type Tab = 'inspector' | 'operations' | 'setup';
@@ -250,10 +251,14 @@ function OperationEditor({ op }: { op: Operation }) {
           <div className="row wrap" style={{ gap: 4 }}>
             {project.operations.filter(x => x.scope === 'cyclic' && x.id !== op.id).map(pred => {
               const on = (op.predecessorIds ?? []).includes(pred.id);
+              const blocked = !on && wouldCreateCycle(project.operations, pred.id, op.id);
               return (
-                <button key={pred.id} type="button" className={`chip ${on ? 'on' : ''}`} style={{ fontSize: 11, padding: '2px 6px' }}
+                <button key={pred.id} type="button" disabled={blocked} className={`chip ${on ? 'on' : ''}`}
+                  title={blocked ? 'Would create a circular loop' : undefined}
+                  style={{ fontSize: 11, padding: '2px 6px', opacity: blocked ? 0.35 : 1 }}
                   onClick={() => {
                     const cur = op.predecessorIds ?? [];
+                    if (!on && wouldCreateCycle(project.operations, pred.id, op.id)) return;
                     const next = on ? cur.filter(id => id !== pred.id) : [...cur, pred.id];
                     up({ predecessorIds: next.length ? next : undefined });
                   }}>

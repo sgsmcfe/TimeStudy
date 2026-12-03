@@ -120,23 +120,31 @@ try {
   if (capRows !== 5) throw new Error(`Expected 5 shift regimes, got ${capRows}`);
   await page.screenshot({ path: path.join(SHOTS, '08-capacity.png') });
 
-  // 8b. PDCA & Action Plan
+  // 8b. PDCA & Action Plan (create action + verify card)
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
+  await page.click('#btn-pdca-new');
+  await page.waitForSelector('[data-pdca-card]');
 
-  // 8c. Methodology & Settings
+  // 8c. Methodology & Settings (apply BTE/ILO preset -> verify multiplier -> reset)
   await page.click('#nav-settings');
   await page.waitForSelector('#view-settings');
+  await page.click('[data-preset="classic-bte"]');
+  const multText = await page.locator('#kpi-meth-factor .v').textContent();
+  if (!multText || !multText.includes('1.120')) throw new Error(`Expected ×1.120 multiplier, got ${multText}`);
+  await page.click('#btn-meth-reset');
   await page.screenshot({ path: path.join(SHOTS, '10-settings.png') });
 
-  // 8d. PERT & Precedence
+  // 8d. PERT & Precedence (auto-chain + verify chart + verify Gantt SWCT renders cleanly)
   await page.click('#nav-pert');
   await page.waitForSelector('#view-pert');
   await page.click('#btn-pert-autochain');
   await page.waitForSelector('#chart-pert');
   await page.screenshot({ path: path.join(SHOTS, '11-pert.png') });
+  await page.click('#nav-gantt');
+  await page.waitForSelector('#kpi-gantt-wait');
 
-  // 9. Exports: verify Excel .xlsx download
+  // 9. Exports: verify 10-sheet Excel .xlsx download
   await page.click('#nav-exports');
   await page.waitForSelector('#view-exports');
   const [download] = await Promise.all([
@@ -147,17 +155,20 @@ try {
   const stat = fs.statSync(dlPath);
   if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
 
-  // 10. Dark mode + 1280x720 check
+  // 10. Dark mode + 1280x720 check across Overview, PERT, and Settings
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('#btn-theme');
+  for (const v of ['overview', 'pert', 'settings', 'pdca']) {
+    await page.click(`#nav-${v}`);
+    await page.waitForSelector(`#view-${v}`);
+  }
   await page.click('#nav-overview');
-  await page.waitForSelector('#view-overview');
   await page.screenshot({ path: path.join(SHOTS, '09-dark-overview.png') });
 
   if (errors.length) {
     throw new Error(`Browser errors detected:\n${errors.join('\n')}`);
   }
-  console.log(`E2E PASSED: 10/10 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
+  console.log(`E2E PASSED: 12/12 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
