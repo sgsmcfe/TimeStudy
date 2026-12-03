@@ -99,6 +99,7 @@ npm run verify:all     # typecheck + test + build
 
 ## Deep Documentation
 
+- [**Mémoire Technique (FR)**](docs/MEMOIRE_TECHNIQUE.md) — Référentiel complet des méthodologies de calcul, équations, hypothèses industrielles, limites, architecture et protocole de validation (LRT, Allure/PFD, Yamazumi, Baton Zones, PERT/CPM, Buffers WIP, Spaghetti A\*, Mini-VSM, Capacitaire modulable par shift).
 - [**User Guide**](docs/USER_GUIDE.md) — Step-by-step operational handbook for shop-floor time studies.
 - [**Formulas & Lean Methodology**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Exact equations for LRT, Muda conservation, Yamazumi, A\* Spaghetti, Little's Law VSM, and Shift Capacity.
 - [**Architecture & Testing**](docs/ARCHITECTURE.md) — Codebase design, JSON sanitizer, persistence architecture, 5-layer testing, and V2 extension roadmap.
