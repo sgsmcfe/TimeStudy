@@ -21,8 +21,13 @@
 10. [Diagramme Spaghetti, Routage A* & Temps de Marche](#10-diagramme-spaghetti-routage-a--temps-de-marche)
 11. [Mini-VSM, Encours (WIP) & Loi de Little](#11-mini-vsm-encours-wip--loi-de-little)
 12. [Takt Time, TRS/OEE & Capacitaire Modulable par Shift](#12-takt-time-trsoee--capacitaire-modulable-par-shift)
-13. [Hypothèses Fondamentales, Limites & Domaine de Validité](#13-hypothèses-fondamentales-limites--domaine-de-validité)
-14. [Protocole de Validation, Simulations & Métriques de Fiabilité](#14-protocole-de-validation-simulations--métriques-de-fiabilité)
+13. [Taille d'Échantillon ILO/Student, Outliers & Basic MOST](#13-taille-déchantillon-ilostudent-outliers--basic-most)
+14. [Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & ROI Financier](#14-atelier-smed-4-étapes-pit-crew-lot-epei--roi-financier)
+15. [Yamazumi Mixed-Model & Auto-Équilibrage Sous Contraintes (RPW + PERT)](#15-yamazumi-mixed-model--auto-équilibrage-sous-contraintes-rpw--pert)
+16. [Ergonomie REBA / RULA & Exposition Pondérée](#16-ergonomie-reba--rula--exposition-pondérée)
+17. [Standard Work (SOP/SWS), Floutage Privacy & Comparateur T0/T1](#17-standard-work-sopsws-floutage-privacy--comparateur-t0t1)
+18. [Hypothèses Fondamentales, Limites & Domaine de Validité](#18-hypothèses-fondamentales-limites--domaine-de-validité)
+19. [Protocole de Validation, Simulations & Métriques de Fiabilité](#19-protocole-de-validation-simulations--métriques-de-fiabilité)
 
 ---
 
@@ -31,23 +36,26 @@
 **TimeStudy** est un atelier d'ingénierie industrielle (Génie Industriel / Lean Manufacturing) **100 % côté client** fonctionnant directement dans un navigateur moderne (Chrome / Edge) sans serveur backend ni transfert réseau des vidéos ou données d'usine.
 
 ### 1.1 Principes d'architecture
-- **Source de vérité unique** : tous les onglets d'analyse (Overview, Variations & Mudas, Gantt & SWCT, PERT, Yamazumi, Spaghetti, Mini-VSM, Capacité, PDCA, Export Excel 10 feuilles) dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
+- **Source de vérité unique** : tous les onglets d'analyse (Overview, Variations & Mudas, Gantt & SWCT, PERT, Yamazumi, SOP/SWS, SMED & ROI, Spaghetti, Mini-VSM, Capacité, PDCA, Export Excel 12 feuilles) dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
 - **Séparation stricte Mesuré vs Simulation** : un basculeur global (`📏 Measured` / `🧪 Simulation`) et un bandeau persistant garantissent que les paramètres Kaizen (`project.kaizen`) n'altèrent jamais les observations chronométrées de base (`project.observations`).
 - **Moteurs de calcul purs** : chaque moteur (`src/engine/*.ts`) est une fonction pure TypeScript sans dépendance DOM/React, intégralement testable en isolation.
 
 ```mermaid
 flowchart LR
-  P1["Phase 1 · Capture Vidéo / Import Matrice"] --> Store["StudyStore (Project + Undo/Redo)"]
+  P1["Phase 1 · Vidéo / Chronomètre Live / Matrice"] --> Store["StudyStore (Project + Undo/Redo)"]
   Store --> San["sanitizer.ts (Intégrité & Réparation)"]
-  Store --> Stat["statistics.ts (LRT, CV, Pareto, Allure/PFD)"]
-  Stat --> Yam["yamazumi.ts (Kaizen, Splits, Baton Zones, Shojinka)"]
+  Store --> Stat["statistics.ts (LRT, N_req, IQR/Grubbs, Allure/PFD, MOST)"]
+  Stat --> Yam["yamazumi.ts (Mixed-Model, RPW, Kaizen, Shojinka)"]
   Stat --> Pert["pert.ts (DAG, ES/EF/LS/LF, Chemin Critique, Buffers)"]
+  Stat --> Smed["smed.ts (IED/OED, Pit-Crew, EPEI, ROI CapEx)"]
+  Store --> Ergo["ergonomics.ts (REBA, RULA, Exposition Yamazumi)"]
   Yam --> Gantt["gantt.ts (SWCT + Blocage PERT + Masqué)"]
   Pert --> Gantt
   Yam --> Vsm["vsm.ts (Mini-VSM + Loi de Little)"]
   Yam --> Cap["capacity.ts (Takt, 1×8..5×8, Modulation/Shift)"]
   Stat --> Spag["spaghetti.ts (Grille + A* + Temps de marche)"]
-  Yam --> Xls["excelExport.ts (Classeur 10 feuilles .xlsx)"]
+  Yam --> Xls["excelExport.ts (Classeur 12 feuilles .xlsx)"]
+  Store --> Diff["studyDiff.ts (Comparateur T0/T1 & SOP/Privacy)"]
 ```
 
 ---
@@ -59,6 +67,7 @@ flowchart LR
 - **Conversions d'affichage** (`src/engine/timeFormat.ts`) :
   - Secondes : `t` s
   - Centiminutes (BTE) : $\text{cmin} = \frac{t}{0.6} = t \times \frac{100}{60}$ ($1\ \text{cmin} = 0.6\ \text{s}$)
+  - TMU (MTM / MOST) : $\text{TMU} = \frac{t}{0.036}$ ($1\ \text{TMU} = 0.036\ \text{s},\ 100\,000\ \text{TMU} = 1\ \text{h}$) ; parseur Basic MOST (`10 × somme des indices`)
   - Horloge : `mm:ss.d`
 
 ### 2.2 Opérations interrompues / fragmentées (`segmentGroupId`)
@@ -290,36 +299,116 @@ $$\text{Pcs/semaine}_{\text{net}} = \text{Pcs/jour}_{\text{net}} \times \frac{\t
 
 ---
 
-## 13. Hypothèses Fondamentales, Limites & Domaine de Validité
+## 13. Taille d'Échantillon ILO/Student, Outliers & Basic MOST
 
-| Domaine | Hypothèse retenue | Limite / Précaution d'usage |
-| --- | --- | --- |
-| **Chronométrage** | Durées indépendantes et stationnaires au sein d'une étude ; 1 vidéo = repère temporel continu. | Les effets d'apprentissage sur très longues séries ne sont pas modélisés par courbe de Wright. |
-| **Allure & PFD** | Facteur multiplicatif uniforme global sur toutes les tâches manuelles ; exclu des temps `MACHINE`. | Pour des postes à pénibilité très hétérogène, ajuster le temps cible ou une action PDCA par opération. |
-| **Temps masqué** | Une tâche manuelle masquée démarre au début du temps machine associé et absorbe jusqu'à $T_M$. | Ne modélise pas les micro-synchronisations internes au milieu d'un cycle automate (ex. chargement à $t = 40\%$ du cycle). |
-| **Postes parallèles (`×N`)** | $N$ postes identiques parfaitement symétriques (cadence divisée par $N$). | Ne modélise pas la perte d'équilibrage si les $N$ postes ont des machines de vitesses différentes. |
-| **PERT & Buffers** | Un buffer de $\text{WIP}_{\text{avg}} > 0$ suffit à découpler le régime établi entre $A$ et $B$. | En phase de démarrage/vidange de ligne (*transient*), le flux reste soumis au PERT logique 1-pièce. |
-| **Spaghetti A\*** | Déplacement orthogonal 4-directions à vitesse constante `walkingSpeedMps`. | Les virages, accélérations et encombrements dynamiques entre opérateurs ne sont pas simulés. |
-| **Capacitaire** | TRS/OEE synthétique unique appliqué uniformément aux shifts. | Les pertes de changement de série (SMED) spécifiques par référence doivent être intégrées via l'OEE ou les tâches hors-cycle `per_changeover`. |
-| **Confidentialité / Stockage** | 100 % navigateur (IndexedDB + File System Access API Chrome/Edge). | Les vidéos ne sont jamais dupliquées dans le JSON (seul le nom de fichier est référencé ; reconnexion locale en 1 clic). |
+Implémentation : `src/engine/statistics.ts` et `src/engine/timeFormat.ts`.
+
+### 13.1 Adéquation statistique de l'échantillon ($N_{\text{req}}$)
+Pour une série de $n \ge 2$ observations valides de moyenne $\bar{x}$, d'écart-type échantillon $s$ ($n - 1$ degrés de liberté), un niveau de confiance configurable ($90\%, 95\%, 99\%$) et une erreur relative cible $\pm e$ (ex. $e = 0.05$ pour $\pm 5\%$) :
+$$N_{\text{req}} = \left\lceil \left(\frac{t_{\alpha/2,\ n-1} \cdot s}{e \cdot \bar{x}}\right)^2 \right\rceil, \qquad \varepsilon_{\text{obtenu}}\% = \frac{t_{\alpha/2,\ n-1} \cdot s}{\sqrt{n} \cdot \bar{x}} \times 100$$
+Le statut `sampleSufficient` est vrai si $n \ge \max(2, N_{\text{req}})$ (ou si $s \approx 0$ sur des temps constants). Pour $n = 1$, $N_{\text{req}} = 2$. L'indice $t_{\alpha/2,\ \nu}$ suit la table exacte de Student-t avec décroissance vers $z_{\alpha/2}$ aux grands degrés de liberté.
+
+### 13.2 Détection des observations aberrantes (Tukey IQR + Test de Grubbs)
+- **Critère de Tukey ($n \ge 4$)** : avec quartiles $Q_1, Q_3$ et $\text{IQR} = Q_3 - Q_1$, une observation est aberrante si $x_i < Q_1 - 1.5\cdot\text{IQR}$ ou $x_i > Q_3 + 1.5\cdot\text{IQR}$.
+- **Critère unilatéral de Grubbs ($n \ge 3,\ \alpha = 0.05$)** : si $\max_i |x_i - \bar{x}| / s > G_{\text{crit}}(n)$, la valeur extrême est marquée aberrante. L'utilisateur peut exclure en 1 clic les observations signalées dans *Variations & Mudas*.
+
+### 13.3 Surcharges par opération, Chronomètre Live & Basic MOST
+- Chaque opération manuelle accepte des surcharges optionnelles `ratingPctOverride` et `pfdPctOverride` primant sur la méthodologie globale (toujours ignorées pour les opérations `MACHINE`).
+- **Mode Chronomètre Gemba Live** : crée un repère temporel sans fichier vidéo (`durationSec = 0`, `isLiveStopwatch = true`) pour chronométrer directement au poste et alimenter à l'identique Gantt, Yamazumi et Statistiques.
+- **Temps prédéterminés Basic MOST** : le parseur `parseBasicMost(code)` décode la syntaxe standard (*General/Controlled/Tool Move* `Ax Bx Gx ... Mx Xx Ix Px`, insensible aux espaces/casse), somme les indices et convertit automatiquement en TMU puis en secondes :
+  $$\text{TMU} = 10 \times \sum \text{indices}, \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
 
 ---
 
-## 14. Protocole de Validation, Simulations & Métriques de Fiabilité
+## 14. Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & ROI Financier
 
-L'application est validée à chaque commit via GitHub Actions (CI + Déploiement GitHub Pages) et une batterie multi-niveaux :
+Implémentation : `src/engine/smed.ts` et `src/components/phase2/SmedView.tsx`.
 
-1. **Tests unitaires & composants (`vitest` — 10 suites, 128 tests)** :
-   - Statistiques, LRT, Pareto, segments fragmentés, Allure/PFD (`statistics.test.ts`).
-   - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka (`yamazumi_gantt.test.ts`).
+### 14.1 Séparation Interne (IED) / Externe (OED) & Ordonnancement Pit-Crew
+Sur les opérations de changement de série (`scope === 'off_cycle'` avec mode `'per_changeover'` ou `smedType` renseigné) :
+1. **État séquentiel initial** : temps total $T_{\text{seq}} = \sum_{i} d_i^{\text{avant}}$ si une seule personne exécute tout à l'arrêt.
+2. **Séparation IED / OED** :
+   - Les tâches **externes (`OED`)** sont réalisées machine en marche ($T_{\text{ext}} = \sum_{i \in \text{OED}} d_i^{\text{après}}$) et **sortent du temps d'arrêt**.
+   - Les tâches **internes (`IED`)** restent critiques sur l'arrêt machine.
+3. **Parallélisation Multi-Opérateurs (Pit-Crew $1 \dots K$)** : chaque tâche interne assignée à l'équipe `crewIndex` s'empile séquentiellement dans la voie de son équipe ; la durée réelle d'arrêt machine vaut :
+   $$T_{\text{arrêt}}^{\text{après}} = \max_{k \in \{1 \dots K\}} \sum_{i \in \text{IED}_k} d_i^{\text{après}}$$
+4. **Réduction de taille de lot (EPEI)** : en supposant une capacité d'arrêt constante avant/après, le lot économique recommandé évolue proportionnellement à l'arrêt :
+   $$Q_{\text{après}} = \max\!\left(1,\ \left\lceil Q_{\text{avant}} \times \frac{T_{\text{arrêt}}^{\text{après}}}{T_{\text{arrêt}}^{\text{avant}}} \right\rceil\right)$$
+
+### 14.2 Calcul du ROI Financier Kaizen & Payback CapEx
+Avec un coût horaire main-d'œuvre $C_{\text{MO}}$, un coût horaire d'arrêt machine $C_{\text{arrêt}}$, $F_{\text{SMED}}$ changements/semaine et $W$ semaines ouvrées/an :
+$$\text{Économies MO/an} = \frac{(M_{\text{actuel}} - M_{\text{futur}}) \times D_{\text{annuelle}}}{3600} \times C_{\text{MO}}$$
+$$\text{Économies SMED/an} = \frac{\Delta T_{\text{SMED}} \times F_{\text{SMED}} \times W}{3600} \times C_{\text{arrêt}}$$
+$$\text{Bénéfice net An 1} = \text{Économies}_{\text{totales}} - \sum \text{CapEx}_{\text{PDCA actifs}}, \qquad \text{Payback (mois)} = \frac{\text{CapEx}}{\text{Économies}_{\text{totales}}} \times 12$$
+
+---
+
+## 15. Yamazumi Mixed-Model & Auto-Équilibrage Sous Contraintes (RPW + PERT)
+
+Implémentation : `src/engine/yamazumi.ts`.
+
+### 15.1 Analyse Mixed-Model multi-variantes
+Soit $\{V_1, \dots, V_m\}$ les variantes de produits caractérisées par leur part de mix `mixPct` et leurs multiplicateurs par opération $\mu_{v,op} \ge 0$ (ex. $0$ = option absente, $1.4$ = +40 % de charge) :
+- **Mode pondéré (`weighted`)** : $\bar{\mu}_{op} = \frac{\sum_v \text{mix}_v \cdot \mu_{v,op}}{\sum_v \text{mix}_v}$.
+- **Mode pire cas (`peak`)** ou variante isolée : $\mu_{op} = \max_v \mu_{v,op}$ ou $\mu_{v^*,op}$.
+- **Enveloppe Min–Max** : pour chaque barre Yamazumi, les moustaches tracent $\min_v T_{\text{barre}}(v)$ et $\max_v T_{\text{barre}}(v)$ afin de détecter immédiatement les pics d'engorgement cachés par la moyenne pondérée.
+
+### 15.2 Auto-équilibrage Ranked Positional Weight (RPW) respectant PERT & Monuments
+L'algorithme `autoBalanceRpw` résout l'équilibrage multi-opérateurs/stations sans briser ni le graphe d'antécédence ni les équipements fixes :
+1. Calcule le **poids positionnel** de chaque tâche cyclique : $W_{\text{RPW}}(u) = d(u) + \sum_{v \in \text{successeurs}(u)} d(v)$.
+2. Maintient l'ensemble des tâches prêtes (tri topologique de Kahn sur le DAG PERT) et dépile par $W_{\text{RPW}}$ décroissant.
+3. Les tâches taguées `fixedStation` (monuments machines fixes) conservent impérativement leur poste/opérateur d'origine ; les autres tâches sont affectées au premier poste respectant la borne inférieure $\max_{p \in \text{pred}(u)} \text{poste}(p)$ et la borne supérieure des successeurs fixes, en privilégiant le premier poste sous Takt puis le poste le moins chargé.
+
+---
+
+## 16. Ergonomie REBA / RULA & Exposition Pondérée
+
+Implémentation : `src/engine/ergonomics.ts`.
+- **Scoring déterministe REBA (1..15)** selon Hignett & McAtamney (2000) à partir des scores posturaux Groupe A (cou, tronc, jambes + charge/force) et Groupe B (bras, avant-bras, poignet + prise + activité) via les tables officielles A, B et C. Seuils : `1` négligeable, `2–3` faible, `4–7` moyen, `8–10` élevé, `11–15` très élevé.
+- **Scoring déterministe RULA (1..7)** selon McAtamney & Corlett (1993) pour les postures membres supérieurs.
+- **Exposition Yamazumi (`computeYamazumiErgo`)** : calcule pour chaque barre le **REBA moyen pondéré par la durée des tâches** $\frac{\sum d_i \cdot \text{REBA}_i}{\sum d_i}$, le pic maximal et la durée cumulée d'exposition critique ($\text{REBA} \ge 8$), avec alerte visuelle dédiée et mode de coloration REBA du graphique Yamazumi.
+
+---
+
+## 17. Standard Work (SOP/SWS), Floutage Privacy & Comparateur T0/T1
+
+- **Fiches SOP TWI & Standardized Work Sheet (`StandardWorkSopView.tsx`, `videoSnapshot.ts`)** : extraction client-side d'images clés depuis le lecteur vidéo HTML5 ou la scène synthétique (redimensionnées max 640 px JPEG 0,80), édition des points clés (*How / Why / Safety / Quality / Tools*), gouvernance documentaire (`Draft` / `Reviewed` / `Approved`, version, auteur, relecteur, date d'effet) et vue plancher SWS combinant le circuit Spaghetti aux symboles de contrôle.
+- **Floutage irréversible côté client (`privacyBlur.ts`)** : mosaïque par blocs $14 \times 14\ \text{px}$ sur zones sélectionnées (ex. visages/badges opérateurs) appliquée directement dans le canvas avant sérialisation JPEG — les pixels d'origine sont détruits localement avant toute sauvegarde JSON.
+- **Comparateur T0 vs T1 (`studyDiff.ts`, `ExportsReportView.tsx`)** : compare deux études `.timestudy.json` (appariement par ID puis nom normalisé) ou État Mesuré vs Simulation active, et calcule $\Delta$, $\Delta\%$ et **taux de réalisation Kaizen (%)** par opération et par KPI.
+
+---
+
+## 18. Hypothèses Fondamentales, Limites & Domaine de Validité
+
+| Domaine | Hypothèse retenue | Limite / Précaution d'usage |
+| --- | --- | --- |
+| **Chronométrage** | Durées indépendantes et stationnaires au sein d'une étude ; 1 vidéo (ou session Chronomètre Live) = repère temporel continu. | Les effets d'apprentissage sur très longues séries ne sont pas modélisés par courbe de Wright. |
+| **Allure & PFD** | Allure & PFD globaux sur les tâches manuelles avec surcharge locale optionnelle par opération ; toujours exclus des temps `MACHINE`. | Pour les tâches à cycle machine mixte, scinder la part manuelle et la part automate. |
+| **Temps masqué** | Une tâche manuelle masquée démarre au début du temps machine associé et absorbe jusqu'à $T_M$. | Ne modélise pas les micro-synchronisations internes au milieu d'un cycle automate. |
+| **Postes parallèles (`×N`)** | $N$ postes identiques parfaitement symétriques (cadence divisée par $N$). | Ne modélise pas la perte d'équilibrage si les $N$ postes ont des machines de vitesses différentes. |
+| **PERT, RPW & Buffers** | Un buffer de $\text{WIP}_{\text{avg}} > 0$ suffit à découpler le régime établi entre $A$ et $B$. | En phase de démarrage/vidange de ligne (*transient*), le flux reste soumis au PERT logique 1-pièce. |
+| **SMED & EPEI** | Le temps machine utile gagné sur l'arrêt interne est converti linéairement en réduction de lot minimal ou heures de production. | La saturation commerciale du goulot et le coût de stockage des en-cours supplémentaires sont supposés exogènes. |
+| **Ergonomie REBA/RULA** | Scores posturaux évalués par l'ingénieur sur la posture la plus contraignante ou représentative de l'opération. | Ne remplace pas une analyse biomécanique par capture de mouvement 3D sur postures transitoires complexes. |
+| **Spaghetti A\*** | Déplacement orthogonal 4-directions à vitesse constante `walkingSpeedMps`. | Les virages, accélérations et encombrements dynamiques entre opérateurs ne sont pas simulés. |
+| **Confidentialité / Stockage** | 100 % navigateur (IndexedDB + File System Access API Chrome/Edge) + floutage irréversible local des vignettes SOP. | Les vidéos ne sont jamais dupliquées dans le JSON (seul le nom de fichier est référencé ; reconnexion locale en 1 clic). |
+
+---
+
+## 19. Protocole de Validation, Simulations & Métriques de Fiabilité
+
+L'application est validée à chaque évolution via une batterie multi-niveaux :
+
+1. **Tests unitaires & composants (`vitest`)** :
+   - Statistiques, LRT, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
+   - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes et auto-équilibrage RPW + PERT (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).
-   - Spaghetti A\*, Mini-VSM & Loi de Little (`spaghetti_vsm.test.ts`).
-   - Takt & Capacitaire multi-shifts modulable (`capacity.test.ts`).
-   - Export Excel 10 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier (`export_storage.test.ts`, `matrixImport.test.ts`).
-   - Workflows React complets Phase 1 & Phase 2 (`workflows.test.tsx`).
+   - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, ROI financier & Payback CapEx (`smed_roi.test.ts`).
+   - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 (`ergonomics_diff.test.ts`).
+   - Spaghetti A\*, Mini-VSM & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
+   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1 & Phase 2 (`export_storage.test.ts`, `matrixImport.test.ts`, `workflows.test.tsx`).
 2. **Simulations Monte Carlo & Stress Tests (`robustness.test.ts`, `audit_simulations.test.ts`)** :
-   - **1 050+ usines aléatoires** simulées sur l'ensemble des moteurs : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
+   - **1 050+ usines aléatoires** simulées sur **tous les moteurs** (y compris SMED, ROI, REBA/RULA et RPW) : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
    - **Torture test JSON corrompu** : boucles PERT `A ↔ B`, valeurs négatives/`NaN`/`Infinity`, références fantômes.
    - **Benchmark haute charge** : 40 opérations × 25 cycles (**1 000 observations**) exécutées sur tout le pipeline Phase 2 en **$< 500\ \text{ms}$**.
 3. **Tests E2E & Audit graphique en navigateur réel (`scripts/e2e-verify.mjs`)** :
-   - **12 parcours complets** + **11 parcours d'audit GUI** en mode clair, mode sombre et projet vierge sous Chromium : 0 erreur console/page/réseau, 0 débordement horizontal, export `.xlsx` 10 feuilles vérifié.
+   - Parcours complets Chromium headless couvrant capture, Chronomètre Live, Pareto, Gantt/SWCT, PERT, Yamazumi Mixed-Model + RPW + REBA, Spaghetti A\*, VSM, Capacité, SOP/SWS, SMED/ROI, Comparateur T0/T1 et Export Excel 12 feuilles : 0 erreur console/page/réseau.

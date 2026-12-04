@@ -15,6 +15,9 @@ export function VariationsMudasView() {
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
   const spikes = useMemo(() => opsStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [opsStats]);
   const lowRep = opsStats.filter(s => s.lowRepeatability).length;
+  const suffOps = opsStats.filter(s => s.sampleSufficient).length;
+  const confPct = project.methodology?.confidenceLevelPct ?? 95;
+  const precPct = project.methodology?.targetPrecisionPct ?? 5;
   const simPareto = useMemo(() => computeSimulatedPareto(project, a), [project, a]);
   const totalSimGain = simPareto.reduce((s, r) => s + r.gainSec, 0);
   const open = (obsId: string) => {
@@ -28,15 +31,25 @@ export function VariationsMudasView() {
       return { ...p, kaizen: { ...p.kaizen, active: true, mudaReductionPct: m } };
     }, `mudasim:${mudaKey}`);
   };
+  const excludeOutliers = (ids: string[]) => {
+    if (!ids.length) return;
+    const set = new Set(ids);
+    store.commit(p => ({
+      ...p,
+      observations: p.observations.map(o => (set.has(o.id) ? { ...o, excluded: true } : o)),
+    }));
+    store.toast(`Excluded ${ids.length} statistical outlier(s)`);
+  };
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
   return (
     <div id="view-variations">
-      {pageTitle('Variations & Mudas', 'Lowest Repeatable Time (LRT) per operation, dispersion, Muda Pareto, simulated Muda reduction & PDCA links')}
+      {pageTitle('Variations & Mudas', 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & PDCA links')}
       <div className="kpis">
         <Kpi label="Total lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.totalLostSec > 0 ? 'warn' : 'good'} sub={totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
+        <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% IC)`} value={`${suffOps} / ${opsStats.length}`} tone={opsStats.length && suffOps === opsStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
       </div>
       <div className="grid2">
         <Card title="Muda Pareto (lost time vs LRT)"><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={a.pareto} fmt={fmt} /></ChartFrame>
@@ -87,15 +100,20 @@ export function VariationsMudasView() {
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Operation statistics (editable baseline)" flush>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th /></tr></thead><tbody>
+      <Card title="Operation statistics (editable baseline & ILO sample check)" flush>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Outliers</th><th /></tr></thead><tbody>
           {sortedOps(project).filter(o => o.scope === 'cyclic').map(op => {
             const s = a.ops[op.id];
             return <tr key={op.id}><td>{op.name}</td>
               <td><select aria-label={`Category ${op.name}`} value={op.category} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, category: e.target.value as Category } : x)) }))}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">MUDA</option><option value="MACHINE">MACHINE</option></select></td>
-              <td className="num">{s?.n ?? 0}</td><td className="num"><b>{fmt(s?.lrt ?? 0)}</b></td><td className="num">{fmt(s?.mean ?? 0)}</td>
+              <td className="num">
+                {s ? <span className={`badge ${s.sampleSufficient ? 'good' : 'warn'}`} title={s.sampleSufficient ? 'Sufficient sample size' : `Collect ${Math.max(0, s.requiredN - s.n)} more cycle(s)`}>{s.n} / {s.requiredN}</span> : '0'}
+              </td>
+              <td className="num">{s && s.n >= 2 ? `±${s.achievedErrorPct.toFixed(1)}%` : '—'}</td>
+              <td className="num"><b>{fmt(s?.lrt ?? 0)}</b></td><td className="num">{fmt(s?.mean ?? 0)}</td>
               <td className="num">{(s?.cv ?? 0) > (project.methodology?.cvWarningPct ?? 15) ? <span className="badge warn" title={`Above CV warning threshold (${project.methodology?.cvWarningPct ?? 15}%)`}>{(s?.cv ?? 0).toFixed(1)}%</span> : (s?.cv ?? 0).toFixed(1)}</td><td className="num">{fmt(s?.meanExcess ?? 0)}</td>
               <td><input type="number" min={0} style={{ width: 70 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td>
+              <td>{s && s.outlierIds.length ? <button type="button" className="btn sm" data-exclude-outliers={op.id} onClick={() => excludeOutliers(s.outlierIds)}>Exclude ({s.outlierIds.length})</button> : <span className="faint small">—</span>}</td>
               <td><button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: +(s?.meanExcess ?? 1).toFixed(1) })}>+ PDCA</button></td></tr>;
           })}
         </tbody></table></div>

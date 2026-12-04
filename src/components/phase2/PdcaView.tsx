@@ -3,6 +3,9 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, Check, Empty, Kpi, Seg, pageTitle } from '../common';
 import { computeYamazumi, computeSimulatedPareto } from '../../engine/yamazumi';
+import { computeKaizenRoi } from '../../engine/smed';
+import { defaultCosting } from '../../data/defaults';
+import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import type { PdcaPhase, PdcaSource } from '../../types/domain';
 
@@ -13,6 +16,9 @@ const SOURCES: { v: 'all' | PdcaSource; l: string }[] = [
   { v: 'yamazumi', l: 'Yamazumi' },
   { v: 'gantt', l: 'Gantt' },
   { v: 'pert', l: 'PERT' },
+  { v: 'smed', l: 'SMED' },
+  { v: 'ergo', l: 'Ergonomics' },
+  { v: 'sop', l: 'SOP' },
   { v: 'spaghetti', l: 'Spaghetti' },
   { v: 'vsm', l: 'Mini-VSM' },
   { v: 'capacity', l: 'Capacity' },
@@ -35,6 +41,8 @@ export function PdcaView() {
   const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
   const simPareto = useMemo(() => computeSimulatedPareto(project, a), [project, a]);
   const mudaGain = simPareto.reduce((s, r) => s + r.gainSec, 0);
+  const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
+  const currency = project.costing?.currency ?? defaultCosting().currency;
 
   const filtered = pdcaList.filter(act => {
     if (phaseFilter !== 'all' && act.phase !== phaseFilter) return false;
@@ -56,12 +64,13 @@ export function PdcaView() {
 
   return (
     <div id="view-pdca">
-      {pageTitle('PDCA & Action Plan', 'Centralized continuous improvement plan — every action links directly to operations or Muda categories and drives the Kaizen Simulation')}
+      {pageTitle('PDCA & Action Plan', 'Centralized continuous improvement plan — every action links directly to operations or Muda categories and drives the Kaizen Simulation & ROI')}
       <div className="kpis">
         <Kpi label="Total PDCA actions" value={pdcaList.length} sub={`${openCount} open · ${closedCount} standardized (A)`} />
         <Kpi label="Active in simulation" value={simCount} tone={simCount ? 'good' : undefined} sub="checked ☑ Sim" />
         <Kpi label="Bottleneck impact" value={`${fmt(yamCur.kpis.bottleneckSec)} → ${fmt(yamFut.kpis.bottleneckSec)}`} tone={bnGain > 0 ? 'good' : undefined} sub={bnGain > 0 ? `-${fmt(bnGain)} gained` : 'no bottleneck gain yet'} />
         <Kpi label="Simulated Muda reduction" value={fmt(mudaGain)} tone={mudaGain > 0 ? 'good' : undefined} sub={`out of ${fmt(a.totalLostSec)} lost`} />
+        <Kpi label="Annual ROI (est.)" value={`${fmtInt(roi.totalAnnualSavings)} ${currency}/yr`} tone={roi.totalAnnualSavings > 0 ? 'good' : undefined} sub={roi.paybackMonths > 0 ? `Payback ${roi.paybackMonths.toFixed(1)} mo` : `CapEx ${fmtInt(roi.totalCapex)} ${currency}`} />
       </div>
 
       <Card title="Action plan" actions={
@@ -103,6 +112,10 @@ export function PdcaView() {
                     <select aria-label="Reduction unit" value={act.reductionMode} onChange={e => store.updatePdcaAction(act.id, { reductionMode: e.target.value as 'sec' | 'pct' })}>
                       <option value="sec">s</option><option value="pct">% of Muda/NVA</option>
                     </select>
+                  </label>
+                  <label className="row small muted">CapEx ({currency})
+                    <input type="number" min={0} step="50" style={{ width: 76 }} aria-label="CapEx cost" placeholder="0" value={act.capexCost ?? ''}
+                      onChange={e => store.updatePdcaAction(act.id, { capexCost: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} />
                   </label>
                   <button type="button" className="btn sm" onClick={() => setExpandedOps(expandedOps === act.id ? null : act.id)}>
                     Linked ops ({act.operationIds.length})

@@ -7,6 +7,7 @@ import { computeYamazumi } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeVsm } from '../../engine/vsm';
 import { computeCapacity, computeTakt } from '../../engine/capacity';
+import { computeKaizenRoi } from '../../engine/smed';
 import { manualStandardFactor, primaryOperator } from '../../engine/statistics';
 import { checkPrecedenceViolations } from '../../engine/pert';
 import { fmtInt } from '../../engine/timeFormat';
@@ -20,6 +21,7 @@ export function ExecutiveOverview() {
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
   const vsm = useMemo(() => computeVsm(project, project.methodology?.vsmDefaultPace ?? 'takt', a, { future: sim }), [project, sim, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.takt, project.methodology, yam]);
+  const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const stdFactor = manualStandardFactor(project.methodology);
@@ -58,6 +60,9 @@ export function ExecutiveOverview() {
         <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
         <Kpi label="Lead time / PCE" value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
         <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% utilization` : 'n/a'} />
+        {roi.totalAnnualSavings > 0 ? (
+          <Kpi label="Simulated Kaizen ROI" value={`${fmtInt(roi.totalAnnualSavings)} ${roi.currency}/yr`} tone="good" sub={roi.paybackMonths > 0 ? `Payback ${roi.paybackMonths.toFixed(1)} mo` : `${roi.laborHoursSavedPerYear.toFixed(0)}h/yr saved`} />
+        ) : null}
       </div>
       <div className="grid2">
         <Card title="Yamazumi (operators)" actions={<button className="btn sm" onClick={() => store.setView('yamazumi')}>Open →</button>}>

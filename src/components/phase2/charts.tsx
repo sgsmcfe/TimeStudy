@@ -11,12 +11,12 @@ const niceMax = (v: number) => {
 const ticks = (max: number, n = 5) => Array.from({ length: n + 1 }, (_, i) => (max / n) * i);
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClickSeg, opName, highlightKey, id }: {
+export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClickSeg, opName, highlightKey, ergoColors, id }: {
   bars: YamBar[]; taktSec: number; targetSec?: number; fmt: (s: number) => string;
-  onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; id?: string;
+  onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; ergoColors?: Record<string, string>; id?: string;
 }) {
   const W = 900; const H = 420; const m = { l: 56, r: 20, t: 24, b: 70 };
-  const max = niceMax(Math.max(taktSec, ...bars.map(b => b.total), 1) * 1.1);
+  const max = niceMax(Math.max(taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)), 1) * 1.1);
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const bw = bars.length ? Math.min(90, (iw / bars.length) * 0.62) : 40;
   const y = (v: number) => m.t + ih - (v / max) * ih;
@@ -32,7 +32,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
         const segs: ReactNode[] = b.segments.filter(s => !s.masked).map((s, j) => {
           const y0 = y(acc + s.sec); const h = (s.sec / max) * ih; acc += s.sec;
           return (
-            <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill={CAT_COLOR[s.category]}
+            <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill={ergoColors?.[s.operationId] ?? CAT_COLOR[s.category]}
               stroke={s.shared ? '#0f172a' : '#fff'} strokeWidth={s.shared ? 1.6 : 0.8} strokeDasharray={s.shared ? '4 2' : undefined}
               className="yam-bar" data-op={s.operationId}
               onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
@@ -42,6 +42,8 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
           );
         });
         const varH = (b.variation / max) * ih;
+        const wx = x + bw + 5;
+        const hasWhisker = b.variantMinTotal !== undefined && b.variantMaxTotal !== undefined && b.variantMaxTotal > b.variantMinTotal + 0.05;
         return (
           <g key={b.key} data-bar={b.key}
             onMouseUp={e => {
@@ -52,6 +54,14 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
             <rect x={cx - (iw / bars.length) / 2} y={m.t} width={iw / bars.length} height={ih} fill={highlightKey === b.key ? 'rgba(220,38,38,.06)' : 'transparent'} />
             {segs}
             {b.variation > 0 ? <rect x={x} y={y(acc + b.variation)} width={bw} height={varH} fill="url(#hatch)" stroke="var(--muda)" strokeDasharray="3 2"><title>{`Variation — ${fmt(b.variation)}`}</title></rect> : null}
+            {hasWhisker ? (
+              <g className="yam-whisker">
+                <line x1={wx} x2={wx} y1={y(b.variantMaxTotal!)} y2={y(b.variantMinTotal!)} stroke="var(--text)" strokeWidth={1.6} />
+                <line x1={wx - 4} x2={wx + 4} y1={y(b.variantMaxTotal!)} y2={y(b.variantMaxTotal!)} stroke="var(--text)" strokeWidth={1.6} />
+                <line x1={wx - 4} x2={wx + 4} y1={y(b.variantMinTotal!)} y2={y(b.variantMinTotal!)} stroke="var(--text)" strokeWidth={1.6} />
+                <title>{`Mixed-Model range: ${fmt(b.variantMinTotal!)} – ${fmt(b.variantMaxTotal!)}${b.peakVariantCode ? ` (Peak: ${b.peakVariantCode})` : ''}`}</title>
+              </g>
+            ) : null}
             <text x={cx} y={y(b.total) - 6} textAnchor="middle" style={{ fontWeight: 700, fill: b.total > taktSec && taktSec > 0 ? 'var(--bad)' : 'var(--text)' }}>{fmt(b.total)}</text>
             <text x={cx} y={H - m.b + 16} textAnchor="middle">{trunc(b.label, 18)}</text>
             {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 30} textAnchor="middle" style={{ fontSize: 10 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}

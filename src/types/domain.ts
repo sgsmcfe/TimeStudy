@@ -2,13 +2,17 @@ export type Category = 'VA' | 'NNVA' | 'MUDA' | 'MACHINE';
 export type BatchMode = 'one_piece' | 'batch' | 'periodic';
 export type Scope = 'cyclic' | 'off_cycle';
 export type FrequencyMode = 'every_x_pieces' | 'per_time_interval' | 'per_changeover';
-export type TimeUnit = 'sec' | 'cmin' | 'mmss';
+export type TimeUnit = 'sec' | 'cmin' | 'tmu' | 'mmss';
 export type UnitSystem = 'metric_25cm' | 'imperial_1ft';
 export type RegimeId = '1x8' | '2x8' | '3x8_5d' | '4x8' | '5x8';
 export type LocationKind = 'rack' | 'tool_board' | 'buffer' | 'qc' | 'scrap' | 'supermarket' | 'printer' | 'other';
 export type AccessSide = 'top' | 'bottom' | 'left' | 'right' | 'center';
 
-export interface VideoAsset { id: string; name: string; durationSec: number; fileName: string; isSyntheticDemo: boolean; }
+export interface VideoAsset {
+  id: string; name: string; durationSec: number; fileName: string; isSyntheticDemo: boolean;
+  /** True when created as a live stopwatch session without an attached video file. */
+  isLiveStopwatch?: boolean;
+}
 export interface Station {
   id: string; name: string; code: string; color: string; order: number;
   /** Optional list of eligible operator IDs (>= 2 = Shared / Baton Zone where whoever has free time performs the tasks). */
@@ -26,6 +30,43 @@ export interface FrequencyConfig {
   originStationId?: string;
 }
 
+export interface SopAnnotation {
+  id: string;
+  kind: 'arrow' | 'box' | 'badge';
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  text?: string;
+  color?: string;
+}
+
+export interface OperationSopStep {
+  keyPoints?: string;
+  reasons?: string;
+  safetyNotes?: string;
+  qualityCheck?: string;
+  toolsAndParts?: string;
+  snapshotDataUrl?: string;
+  snapshotTimeSec?: number;
+  facesBlurred?: boolean;
+  annotations?: SopAnnotation[];
+}
+
+export interface ErgoAssessment {
+  neck: number;
+  trunk: number;
+  legs: number;
+  force: number;
+  upperArm: number;
+  lowerArm: number;
+  wrist: number;
+  coupling: number;
+  activity: number;
+  postureTimeSec?: number;
+  note?: string;
+}
+
 export interface Operation {
   id: string; sequenceOrder: number; name: string; code: string;
   scope: Scope; category: Category;
@@ -37,6 +78,22 @@ export interface Operation {
   maskedByMachineOpId?: string;
   /** PERT precedence constraints: IDs of cyclic operations that must finish before this operation can start. */
   predecessorIds?: string[];
+  /** Per-operation Performance Rating % override (manual ops only). */
+  ratingPctOverride?: number;
+  /** Per-operation PFD allowance % override (manual ops only). */
+  pfdPctOverride?: number;
+  /** Optional Basic MOST sequence formula (e.g. "A1 B0 G1 A1 B0 P3 A0"). */
+  mostCode?: string;
+  /** Anchor operation to its default station/operator during RPW auto-balancing (monument equipment). */
+  fixedStation?: boolean;
+  /** SMED classification for changeover operations. */
+  smedType?: 'internal' | 'external';
+  /** SMED crew assignment (1-based index: Crew 1, Crew 2...). */
+  smedCrewIndex?: number;
+  /** Standard Work Instruction (TWI SOP) step details and video snapshot. */
+  sop?: OperationSopStep;
+  /** Ergonomic posture & load assessment (REBA/RULA inputs). */
+  ergo?: ErgoAssessment;
 }
 
 export interface Observation {
@@ -79,7 +136,7 @@ export interface TaktConfig {
 export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
 
 export type PdcaPhase = 'P' | 'D' | 'C' | 'A';
-export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'pert' | 'spaghetti' | 'vsm' | 'capacity' | 'general';
+export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'pert' | 'spaghetti' | 'vsm' | 'capacity' | 'smed' | 'ergo' | 'sop' | 'general';
 export interface PdcaAction {
   id: string;
   title: string;
@@ -93,6 +150,8 @@ export interface PdcaAction {
   reductionValue: number;
   enabled: boolean;
   note: string;
+  /** Optional one-off implementation CapEx for ROI / payback calculation. */
+  capexCost?: number;
 }
 export interface KaizenSplit {
   /** Custom name for the first sub-task (remains on primary bar). */
@@ -160,6 +219,34 @@ export interface MethodologyConfig {
   walkingSpeedMps: number;
   /** Default VSM pace basis ('takt' | 'bottleneck'). Default: 'takt'. */
   vsmDefaultPace: 'takt' | 'bottleneck';
+  /** Statistical confidence level for ILO/Student required sample size (90 | 95 | 99). Default: 95. */
+  confidenceLevelPct?: 90 | 95 | 99;
+  /** Target relative precision ±% for ILO/Student sample size check. Default: 5. */
+  targetPrecisionPct?: number;
+}
+
+export interface StudyGovernance {
+  status: 'draft' | 'reviewed' | 'approved';
+  version: string;
+  author: string;
+  reviewer: string;
+  effectiveDate: string;
+}
+
+export interface CostingConfig {
+  currency: string;
+  laborRatePerHour: number;
+  machineDowntimeRatePerHour?: number;
+  changeoversPerWeek?: number;
+}
+
+export interface ProductVariant {
+  id: string;
+  name: string;
+  code: string;
+  mixPct: number;
+  /** operationId -> multiplier (0 = absent on this variant, 1 = baseline, >1 = heavier option) */
+  opMultipliers?: Record<string, number>;
 }
 
 export interface Project {
@@ -167,6 +254,9 @@ export interface Project {
   videos: VideoAsset[]; stations: Station[]; locations: Location[]; operators: Operator[];
   operations: Operation[]; observations: Observation[]; buffers: WipBuffer[]; mudaTags: MudaTag[];
   layout: ShopfloorLayout; takt: TaktConfig; lrt: LrtConfig; methodology?: MethodologyConfig;
+  governance?: StudyGovernance;
+  costing?: CostingConfig;
+  variants?: ProductVariant[];
   timeUnit: TimeUnit; kaizen: KaizenState;
   updatedAt: number;
 }

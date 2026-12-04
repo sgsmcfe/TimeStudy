@@ -1,16 +1,24 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
+import { useFmt } from './shared';
 import { Card, Seg, pageTitle } from '../common';
 import { downloadStudyWorkbook, SHEET_NAMES } from '../../export/excelExport';
 import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
 import { downloadProjectJson, projectFileName, supportsFolderAutosave } from '../../storage/persistence';
 import { printReport } from '../../export/imageExport';
+import { sanitizeProject } from '../../engine/sanitizer';
+import { compareStudies } from '../../engine/studyDiff';
+import type { Project } from '../../types/domain';
 
 export function ExportsReportView() {
   const { project, ui, store } = useStudy();
+  const fmt = useFmt();
   const fileRef = useRef<HTMLInputElement>(null);
   const matrixRef = useRef<HTMLInputElement>(null);
+  const diffRef = useRef<HTMLInputElement>(null);
   const [matrixMode, setMatrixMode] = useState<MatrixLayoutMode>('sequential');
+  const [diffMode, setDiffMode] = useState<'none' | 'sim' | 'file'>('none');
+  const [diffBase, setDiffBase] = useState<Project | null>(null);
 
   const onMatrixFile = async (f: File | undefined) => {
     if (!f) return;
@@ -19,6 +27,38 @@ export function ExportsReportView() {
     if (store.importMatrix(data, { mode: matrixMode, label: f.name.replace(/\.[^.]+$/, '') })) {
       store.setView('gantt');
     }
+  };
+
+  const onDiffFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const parsed = JSON.parse(await f.text()) as unknown;
+      const res = sanitizeProject(parsed);
+      if (!res.project) {
+        store.toast(`Invalid baseline study: ${res.warnings[0] ?? 'unknown format'}`);
+        return;
+      }
+      setDiffBase(res.project);
+      setDiffMode('file');
+    } catch (e) {
+      store.toast(`Could not read baseline JSON: ${String(e)}`);
+    }
+  };
+
+  const diffResult = useMemo(() => {
+    if (diffMode === 'file' && diffBase) return compareStudies(diffBase, project);
+    if (diffMode === 'sim') {
+      const t0: Project = { ...project, name: `${project.name} (Measured T0)`, kaizen: { ...project.kaizen, active: false } };
+      const t1: Project = { ...project, name: `${project.name} (Kaizen Sim T1)`, kaizen: { ...project.kaizen, active: true } };
+      return compareStudies(t0, t1);
+    }
+    return null;
+  }, [diffMode, diffBase, project]);
+
+  const fmtMetric = (v: number, unit: string) => (unit === 's' ? fmt(v) : `${v.toFixed(1)} ${unit}`);
+  const fmtDelta = (d: number, unit: string) => {
+    const sign = d > 1e-6 ? '+' : d < -1e-6 ? '-' : '';
+    return unit === 's' ? `${sign}${fmt(Math.abs(d))}` : `${d > 1e-6 ? '+' : ''}${d.toFixed(1)} ${unit}`;
   };
 
   return (
@@ -70,6 +110,75 @@ export function ExportsReportView() {
           </div>
         </Card>
       </div>
+
+      <div style={{ height: 14 }} />
+      <Card title="Compare Baseline T0 vs Follow-up T1 / Kaizen Realization" id="card-study-diff" actions={
+        <div className="row wrap">
+          <button className="btn sm primary" id="btn-diff-sim" onClick={() => { setDiffBase(null); setDiffMode('sim'); }}>
+            ⇄ Compare Measured (T0) vs Active Simulation (T1)
+          </button>
+          <button className="btn sm" id="btn-diff-file" onClick={() => diffRef.current?.click()}>⬆ Load Baseline T0 (.timestudy.json)…</button>
+          <input ref={diffRef} id="in-diff-file" type="file" accept=".json,application/json" hidden
+            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; await onDiffFile(f); }} />
+          {diffResult ? <button className="btn sm ghost" onClick={() => { setDiffMode('none'); setDiffBase(null); }}>Clear</button> : null}
+        </div>
+      }>
+        {diffResult ? (
+          <div className="col" style={{ gap: 12 }}>
+            <div className="tablewrap">
+              <table className="t" id="table-study-diff-kpis">
+                <thead><tr><th>KPI</th><th className="num">Base ({diffResult.baseName})</th><th className="num">Target ({diffResult.targetName})</th><th className="num">Δ</th><th className="num">Δ %</th><th>Trend</th></tr></thead>
+                <tbody>
+                  {diffResult.kpis.map(k => (
+                    <tr key={k.label}>
+                      <td><b>{k.label}</b></td>
+                      <td className="num mono">{fmtMetric(k.baseVal, k.unit)}</td>
+                      <td className="num mono"><b>{fmtMetric(k.targetVal, k.unit)}</b></td>
+                      <td className="num mono" style={{ color: k.improved ? 'var(--ok)' : Math.abs(k.delta) < 1e-6 ? undefined : 'var(--bad)' }}>{fmtDelta(k.delta, k.unit)}</td>
+                      <td className="num mono">{k.deltaPct >= 0 ? '+' : ''}{k.deltaPct.toFixed(1)}%</td>
+                      <td>{Math.abs(k.delta) < 1e-6 ? <span className="badge">Unchanged</span> : k.improved ? <span className="badge good">Improved</span> : <span className="badge bad">Regressed</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="tablewrap" style={{ maxHeight: 340 }}>
+              <table className="t" id="table-study-diff">
+                <thead><tr><th>Operation</th><th>Cat</th><th className="num">Base T0</th><th className="num">Planned Sim</th><th className="num">Target T1</th><th className="num">Δ</th><th className="num">Δ %</th><th className="num">Realization %</th></tr></thead>
+                <tbody>
+                  {diffResult.ops.map(op => (
+                    <tr key={op.operationId}>
+                      <td><b>{op.name}</b></td>
+                      <td><span className="badge">{op.category}</span></td>
+                      <td className="num mono">{fmt(op.baseSec)}</td>
+                      <td className="num mono muted">{fmt(op.simulatedSec)}</td>
+                      <td className="num mono"><b>{fmt(op.actualSec)}</b></td>
+                      <td className="num mono" style={{ color: op.deltaSec < -1e-6 ? 'var(--ok)' : op.deltaSec > 1e-6 ? 'var(--bad)' : undefined }}>{fmtDelta(op.deltaSec, 's')}</td>
+                      <td className="num mono">{op.deltaPct >= 0 ? '+' : ''}{op.deltaPct.toFixed(1)}%</td>
+                      <td className="num mono">{op.realizationPct > 0 ? `${op.realizationPct.toFixed(0)}%` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={{ fontWeight: 700, background: 'var(--panel-2)' }}>
+                    <td colSpan={2}>Total Cycle Sum</td>
+                    <td className="num mono">{fmt(diffResult.totalBaseSec)}</td>
+                    <td className="num" />
+                    <td className="num mono">{fmt(diffResult.totalTargetSec)}</td>
+                    <td className="num mono" style={{ color: diffResult.totalDeltaSec < -1e-6 ? 'var(--ok)' : undefined }}>{fmtDelta(diffResult.totalDeltaSec, 's')}</td>
+                    <td className="num mono">{diffResult.totalDeltaPct >= 0 ? '+' : ''}{diffResult.totalDeltaPct.toFixed(1)}%</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <p className="muted small" style={{ margin: 0 }}>
+            Upload a previously exported <code>.timestudy.json</code> baseline study (T0) to measure post-Kaizen realization against your current study (T1), or click <b>Compare Measured vs Active Simulation</b> to preview all deltas immediately.
+          </p>
+        )}
+      </Card>
     </div>
   );
 }

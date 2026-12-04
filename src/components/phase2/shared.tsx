@@ -17,7 +17,7 @@ export function useFmt() {
   const { project } = useStudy();
   return (s: number, d = 1) => formatTime(s, project.timeUnit, d);
 }
-export const unitLabel = (u: Project['timeUnit']) => (u === 'cmin' ? 'cmin' : u === 'mmss' ? 'mm:ss' : 's');
+export const unitLabel = (u: Project['timeUnit']) => (u === 'cmin' ? 'cmin' : u === 'tmu' ? 'TMU' : u === 'mmss' ? 'mm:ss' : 's');
 
 /** Floating Picture-in-Picture clip player with quick Muda tagging. */
 export function PipVideoModal() {

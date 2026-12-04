@@ -64,14 +64,18 @@ try {
   if (obsAfter !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${obsAfter}`);
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
+  // Verify Live Stopwatch button present in Phase 1 before navigating away
+  await page.waitForSelector('#btn-live-stopwatch');
+
   // 2. Executive Overview
   await page.click('#nav-overview');
   await page.waitForSelector('#view-overview');
   await page.screenshot({ path: path.join(SHOTS, '02-overview.png') });
 
-  // 3. Variations & Mudas + PiP tagging
+  // 3. Variations & Mudas + Sample Adequacy KPI + PiP tagging
   await page.click('#nav-variations');
   await page.waitForSelector('#view-variations');
+  await page.waitForSelector('#kpi-sample-adequacy');
   const spikes0 = Number(await page.textContent('#kpi-spikes .v'));
   if (!(spikes0 > 0)) throw new Error('Expected unexplained spikes in demo');
   await page.locator('#table-spikes button:has-text("Watch")').first().click();
@@ -89,7 +93,7 @@ try {
   await page.waitForSelector('#chart-gantt-swct');
   await page.screenshot({ path: path.join(SHOTS, '04-gantt.png') });
 
-  // 5. Yamazumi Future State + Water Spider + A3 Presentation Mode
+  // 5. Yamazumi Future State + Water Spider + A3 + RPW + REBA + Mixed-Model Variants
   await page.click('#nav-yamazumi');
   await page.waitForSelector('#view-yamazumi');
   await page.getByText('Kaizen Future State').click();
@@ -98,6 +102,25 @@ try {
   await page.click('#btn-a3');
   await page.screenshot({ path: path.join(SHOTS, '05-yamazumi-future.png') });
   await page.click('#btn-a3');
+  await page.click('#btn-add-variant');
+  await page.waitForSelector('#sel-variant-mode');
+  await page.click('#chk-yam-ergo');
+  await page.waitForSelector('#table-ergo-exposure');
+  await page.click('#btn-autobalance-rpw');
+  await page.screenshot({ path: path.join(SHOTS, '14-yamazumi-mixed-ergo.png') });
+
+  // 5b. Standard Work SOP & SWS
+  await page.click('#nav-sop');
+  await page.waitForSelector('#view-sop');
+  await page.waitForSelector('#sop-steps-list');
+  await page.screenshot({ path: path.join(SHOTS, '12-sop.png') });
+
+  // 5c. SMED Studio & Financial ROI
+  await page.click('#nav-smed');
+  await page.waitForSelector('#view-smed');
+  await page.click('#btn-add-smed-task');
+  await page.waitForSelector('#table-smed');
+  await page.screenshot({ path: path.join(SHOTS, '13-smed-roi.png') });
 
   // 6. Spaghetti Layout
   await page.click('#nav-spaghetti');
@@ -144,9 +167,11 @@ try {
   await page.click('#nav-gantt');
   await page.waitForSelector('#kpi-gantt-wait');
 
-  // 9. Exports: verify 10-sheet Excel .xlsx download
+  // 9. Exports: verify Study Diff T0/T1 & 12-sheet Excel .xlsx download
   await page.click('#nav-exports');
   await page.waitForSelector('#view-exports');
+  await page.click('#btn-diff-sim');
+  await page.waitForSelector('#table-study-diff');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.click('#btn-export-xlsx'),
@@ -155,10 +180,10 @@ try {
   const stat = fs.statSync(dlPath);
   if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
 
-  // 10. Dark mode + 1280x720 check across Overview, PERT, and Settings
+  // 10. Dark mode + 1280x720 check across Overview, PERT, SOP, SMED, and Settings
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('#btn-theme');
-  for (const v of ['overview', 'pert', 'settings', 'pdca']) {
+  for (const v of ['overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
     await page.click(`#nav-${v}`);
     await page.waitForSelector(`#view-${v}`);
   }
@@ -168,7 +193,7 @@ try {
   if (errors.length) {
     throw new Error(`Browser errors detected:\n${errors.join('\n')}`);
   }
-  console.log(`E2E PASSED: 12/12 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
+  console.log(`E2E PASSED: 15/15 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

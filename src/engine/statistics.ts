@@ -1,27 +1,43 @@
 import type { Category, LrtConfig, MethodologyConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
-import { EPS, safe } from './timeFormat';
+import { clamp, EPS, safe } from './timeFormat';
 import { computeTakt } from './capacity';
 
-/** Multiplier applied to manual operations: (Rating / 100) × (1 + PFD / 100). Equals 1.0 by default. */
-export function manualStandardFactor(m?: MethodologyConfig): number {
-  const rating = m && Number.isFinite(m.performanceRatingPct) ? Math.max(0.1, m.performanceRatingPct / 100) : 1;
-  const pfd = m && Number.isFinite(m.pfdAllowancePct) ? Math.max(0, m.pfdAllowancePct / 100) : 0;
+export interface OpAllowanceOverrides {
+  ratingPctOverride?: number;
+  pfdPctOverride?: number;
+}
+
+/** Effective multiplier for a manual operation (uses per-op Rating/PFD overrides if defined, else project methodology). */
+export function opStandardFactor(m?: MethodologyConfig, ov?: OpAllowanceOverrides): number {
+  const rawRating = ov?.ratingPctOverride !== undefined && Number.isFinite(ov.ratingPctOverride) ? ov.ratingPctOverride : m?.performanceRatingPct;
+  const rawPfd = ov?.pfdPctOverride !== undefined && Number.isFinite(ov.pfdPctOverride) ? ov.pfdPctOverride : m?.pfdAllowancePct;
+  const rating = rawRating !== undefined && Number.isFinite(rawRating) ? Math.max(0.1, rawRating / 100) : 1;
+  const pfd = rawPfd !== undefined && Number.isFinite(rawPfd) ? Math.max(0, rawPfd / 100) : 0;
   return rating * (1 + pfd);
 }
 
+/** Multiplier applied to manual operations: (Rating / 100) × (1 + PFD / 100). Equals 1.0 by default. */
+export function manualStandardFactor(m?: MethodologyConfig): number {
+  return opStandardFactor(m);
+}
+
 /** Standardize a duration: applies Performance Rating & PFD allowance to manual ops only (never to MACHINE). */
-export function standardizeManualSec(sec: number, category: Category, m?: MethodologyConfig): number {
+export function standardizeManualSec(sec: number, category: Category, m?: MethodologyConfig, ov?: OpAllowanceOverrides): number {
   const s = Math.max(0, safe(sec));
   if (category === 'MACHINE') return s;
-  return s * manualStandardFactor(m);
+  return s * opStandardFactor(m, ov);
 }
 
 /** Pick the configured reference time (LRT / Mean / Median / Min) for an operation and apply Rating & PFD if manual. */
-export function referenceBaseSec(st: OpStats | undefined, op: Pick<Operation, 'category'>, m?: MethodologyConfig): number {
+export function referenceBaseSec(
+  st: OpStats | undefined,
+  op: Pick<Operation, 'category' | 'ratingPctOverride' | 'pfdPctOverride'>,
+  m?: MethodologyConfig,
+): number {
   if (!st) return 0;
   const basis = m?.referenceBasis ?? 'lrt';
   const raw = basis === 'mean' ? st.mean : basis === 'median' ? st.median : basis === 'min' ? st.min : st.lrt;
-  return standardizeManualSec(raw, op.category, m);
+  return standardizeManualSec(raw, op.category, m, op);
 }
 
 /** Duration of an observation in seconds (never negative / NaN). */
@@ -83,10 +99,86 @@ export const stdDev = (a: number[]) => {
   return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1));
 };
 
-export interface ObsStat { id: string; unitSec: number; rawSec: number; delta: number; unexplained: boolean; mudaTagIds: string[]; operatorId: string; startSec: number; videoId: string; }
+const T_TABLE_90 = [0, 6.3138, 2.9200, 2.3534, 2.1318, 2.0150, 1.9432, 1.8946, 1.8595, 1.8331, 1.8125, 1.7959, 1.7823, 1.7709, 1.7613, 1.7531, 1.7459, 1.7396, 1.7341, 1.7291, 1.7247, 1.7207, 1.7171, 1.7139, 1.7109, 1.7081, 1.7056, 1.7033, 1.7011, 1.6991, 1.6973];
+const T_TABLE_95 = [0, 12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622, 2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009, 2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518, 2.0484, 2.0452, 2.0423];
+const T_TABLE_99 = [0, 63.6567, 9.9248, 5.8409, 4.6041, 4.0321, 3.7074, 3.4995, 3.3554, 3.2498, 3.1693, 3.1058, 3.0545, 3.0123, 2.9768, 2.9467, 2.9208, 2.8982, 2.8784, 2.8609, 2.8453, 2.8314, 2.8188, 2.8073, 2.7969, 2.7874, 2.7787, 2.7707, 2.7633, 2.7564, 2.7500];
+
+/** Two-tailed Student-t quantile for df >= 1 and confidence level 90%, 95%, or 99%. */
+export function studentT(df: number, confidencePct: 90 | 95 | 99 = 95): number {
+  const d = Math.max(1, Math.floor(safe(df, 1)));
+  const tbl = confidencePct === 90 ? T_TABLE_90 : confidencePct === 99 ? T_TABLE_99 : T_TABLE_95;
+  if (d <= 30) return tbl[d]!;
+  const zInf = confidencePct === 90 ? 1.64485 : confidencePct === 99 ? 2.57583 : 1.95996;
+  return zInf + (tbl[30]! - zInf) * (30 / d);
+}
+
+/**
+ * ILO / Kanawaty sample adequacy using Student-t distribution:
+ * N_req = ceil((t_{alpha/2, n-1} * s / (e * mean))^2)
+ */
+export function computeSampleAdequacy(
+  unitTimes: number[],
+  confidencePct: 90 | 95 | 99 = 95,
+  targetPrecisionPct = 5,
+): { requiredN: number; achievedErrorPct: number; sampleSufficient: boolean } {
+  const valid = unitTimes.filter(x => Number.isFinite(x) && x >= 0);
+  const n = valid.length;
+  if (n < 2) return { requiredN: 5, achievedErrorPct: 0, sampleSufficient: false };
+  const m = mean(valid);
+  const s = stdDev(valid);
+  if (m <= EPS || s <= EPS) return { requiredN: 2, achievedErrorPct: 0, sampleSufficient: true };
+  const t = studentT(n - 1, confidencePct);
+  const prec = clamp(safe(targetPrecisionPct, 5), 0.5, 50) / 100;
+  const achievedErrorPct = (t * s / (m * Math.sqrt(n))) * 100;
+  const rawReq = ((t * s) / (prec * m)) ** 2;
+  const requiredN = clamp(Math.ceil(rawReq - 1e-9), 2, 10000);
+  return { requiredN, achievedErrorPct, sampleSufficient: n >= requiredN };
+}
+
+const GRUBBS_05: Record<number, number> = {
+  4: 1.481, 5: 1.715, 6: 1.887, 7: 2.020, 8: 2.126, 9: 2.215, 10: 2.290, 11: 2.355, 12: 2.412,
+  13: 2.462, 14: 2.507, 15: 2.549, 16: 2.585, 17: 2.620, 18: 2.651, 19: 2.681, 20: 2.709,
+  21: 2.733, 22: 2.758, 23: 2.781, 24: 2.802, 25: 2.822, 26: 2.841, 27: 2.859, 28: 2.876, 29: 2.893, 30: 2.908,
+};
+
+function percentileSorted(sorted: number[], p: number): number {
+  if (!sorted.length) return 0;
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
+}
+
+/** Detect statistical outliers (Tukey 1.5*IQR fences + two-sided Grubbs alpha=0.05) for n >= 4. */
+export function detectOutlierIndices(unitTimes: number[]): Set<number> {
+  const out = new Set<number>();
+  const n = unitTimes.length;
+  if (n < 4) return out;
+  const sorted = [...unitTimes].sort((a, b) => a - b);
+  const q1 = percentileSorted(sorted, 0.25);
+  const q3 = percentileSorted(sorted, 0.75);
+  const iqr = q3 - q1;
+  const lo = q1 - 1.5 * iqr;
+  const hi = q3 + 1.5 * iqr;
+  const m = mean(unitTimes);
+  const s = stdDev(unitTimes);
+  const gCrit = GRUBBS_05[n] ?? Math.min(3.6, 1.15 + 0.52 * Math.log(n));
+  for (let i = 0; i < n; i++) {
+    const u = unitTimes[i]!;
+    const iqrOut = iqr > EPS && (u < lo - EPS || u > hi + EPS);
+    const grubbsOut = s > EPS && Math.abs(u - m) / s > gCrit;
+    if (iqrOut || grubbsOut) out.add(i);
+  }
+  return out;
+}
+
+export interface ObsStat { id: string; unitSec: number; rawSec: number; delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[]; operatorId: string; startSec: number; videoId: string; }
 export interface OpStats {
   operationId: string; n: number; lrt: number; anchor: number; clusterSize: number; lowRepeatability: boolean; manualOverride: boolean;
-  mean: number; median: number; min: number; max: number; std: number; cv: number; meanExcess: number; maxSpread: number; obs: ObsStat[];
+  mean: number; median: number; min: number; max: number; std: number; cv: number; meanExcess: number; maxSpread: number;
+  requiredN: number; achievedErrorPct: number; sampleSufficient: boolean; outlierIds: string[];
+  obs: ObsStat[];
 }
 export interface OffCycleStats { operationId: string; rawSec: number; unitSec: number; source: 'manual' | 'video' | 'none'; n: number; occurrencesPerPiece: number; }
 export interface ParetoRow { key: string; name: string; lostSec: number; pct: number; cumPct: number; unexplained: boolean; }
@@ -100,6 +192,8 @@ export const validObservation = (o: Observation) => !o.excluded && Number.isFini
 
 export function analyze(project: Project): Analysis {
   const taktSec = computeTakt(project.takt).taktSec;
+  const confPct: 90 | 95 | 99 = project.methodology?.confidenceLevelPct ?? 95;
+  const precPct = project.methodology?.targetPrecisionPct ?? 5;
   const ops: Record<string, OpStats> = {}; const offCycle: Record<string, OffCycleStats> = {};
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;
   const kaizen: KaizenRow[] = [];
@@ -160,8 +254,12 @@ export function analyze(project: Project): Analysis {
     const override = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
     const lrt = override ? op.manualLrtOverrideSec! : l.lrt;
     const thr = lrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
+    const outlierIdx = detectOutlierIndices(unitTimes);
+    const outlierIds: string[] = [];
     const stats: ObsStat[] = obs.map((o, i) => {
       const u = unitTimes[i]!; const delta = Math.max(0, u - lrt);
+      const isOutlier = outlierIdx.has(i);
+      if (isOutlier) outlierIds.push(o.id);
       const batch = Math.max(1, safe(o.batchSize, 1));
       const raw = rawDuration(o);
       const explicitTags: { id: string; sec: number }[] = [];
@@ -187,16 +285,19 @@ export function analyze(project: Project): Analysis {
       if (unexplained) unexplainedCount++;
       const obsLost = Math.max(delta, sumExplicit);
       if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
-      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
+      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, outlier: isOutlier, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
     });
     const m = mean(unitTimes);
+    const adeq = computeSampleAdequacy(unitTimes, confPct, precPct);
     ops[op.id] = {
       operationId: op.id, n: unitTimes.length, lrt, anchor: l.anchor, clusterSize: l.clusterSize,
       lowRepeatability: l.lowRepeatability && !override, manualOverride: override,
       mean: m, median: median(unitTimes), min: unitTimes.length ? Math.min(...unitTimes) : 0, max: unitTimes.length ? Math.max(...unitTimes) : 0,
       std: stdDev(unitTimes), cv: m > 0 ? (stdDev(unitTimes) / m) * 100 : 0,
       meanExcess: unitTimes.length ? mean(stats.map(s => s.delta)) : 0,
-      maxSpread: unitTimes.length ? Math.max(0, Math.max(...unitTimes) - lrt) : 0, obs: stats,
+      maxSpread: unitTimes.length ? Math.max(0, Math.max(...unitTimes) - lrt) : 0,
+      requiredN: adeq.requiredN, achievedErrorPct: adeq.achievedErrorPct, sampleSufficient: adeq.sampleSufficient, outlierIds,
+      obs: stats,
     };
     if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: ops[op.id]!.meanExcess });
   }

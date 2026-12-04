@@ -11,9 +11,10 @@ import {
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
-export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
+export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'sop' | 'smed' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
 export const VIEW_LABELS: Record<ViewId, string> = {
   phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence', yamazumi: 'Yamazumi & Balance',
+  sop: 'Standard Work & SOP', smed: 'SMED & ROI',
   spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', settings: 'Methodology & Settings', exports: 'Exports & Report',
 };
 
@@ -84,6 +85,7 @@ export class StudyStore {
     const st = this.ui.activeStationId && p.stations.some(s => s.id === this.ui.activeStationId) ? this.ui.activeStationId : undefined;
     const lc = this.ui.activeLocationId && p.locations.some(s => s.id === this.ui.activeLocationId) ? this.ui.activeLocationId : undefined;
     this.ui = { ...this.ui, activeVideoId: video?.id ?? '', activeOperatorId: operator?.id ?? '', activeStationId: st, activeLocationId: lc };
+    if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch);
     if (video && this.media.state.duration !== video.durationSec && (this.media.isVirtual)) this.media.setDuration(video.durationSec);
     this.emit();
   }
@@ -180,7 +182,13 @@ export class StudyStore {
   setActive(patch: Partial<Pick<UiState, 'activeOperatorId' | 'activeStationId' | 'activeLocationId' | 'activeVideoId'>>) {
     const switchingVideo = patch.activeVideoId !== undefined && patch.activeVideoId !== this.ui.activeVideoId;
     this.setUi(switchingVideo ? { ...patch, openCaptures: {} } : patch);
-    if (patch.activeVideoId) { const v = this.project.videos.find(x => x.id === patch.activeVideoId); if (v) { this.media.seek(0); if (this.media.isVirtual) this.media.setDuration(v.durationSec); } }
+    if (patch.activeVideoId) {
+      const v = this.project.videos.find(x => x.id === patch.activeVideoId);
+      if (v) {
+        this.media.seek(0);
+        if (this.media.isVirtual) { this.media.setLive(!!v.isLiveStopwatch); this.media.setDuration(v.durationSec); }
+      }
+    }
   }
   selectOperatorByIndex(index: number) {
     const op = this.project.operators[index];
@@ -206,6 +214,20 @@ export class StudyStore {
     this.commit(p => touch({ ...p, videos: [...p.videos, { id, name: file.name.replace(/\.[^.]+$/, ''), durationSec: Math.max(0, durationSec), fileName: file.name, isSyntheticDemo: false }] }));
     this.attachVideoFile(id, file);
     this.setActive({ activeVideoId: id });
+    return id;
+  }
+  startLiveStopwatch(name = 'Live Gemba Study'): string {
+    const id = uid('live');
+    this.commit(p => touch({
+      ...p,
+      videos: [...p.videos, { id, name, durationSec: 0, fileName: 'live-stopwatch', isSyntheticDemo: false, isLiveStopwatch: true }],
+    }));
+    this.media.attach(null);
+    this.setActive({ activeVideoId: id });
+    this.media.setLive(true);
+    this.media.seek(0);
+    this.media.play();
+    this.toast('Live Stopwatch started — use Enter or 1–9 to time steps');
     return id;
   }
   setVideoDuration(videoId: string, d: number) {

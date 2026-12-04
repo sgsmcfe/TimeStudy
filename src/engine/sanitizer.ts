@@ -30,7 +30,10 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return out;
   };
 
-  const videos = dedupe(arr(raw.videos).map(v => ({ id: str(v.id), name: str(v.name, 'Video'), durationSec: Math.max(0, num(v.durationSec, 0)), fileName: str(v.fileName), isSyntheticDemo: v.isSyntheticDemo === true })), 'video');
+  const videos = dedupe(arr(raw.videos).map(v => ({
+    id: str(v.id), name: str(v.name, 'Video'), durationSec: Math.max(0, num(v.durationSec, 0)), fileName: str(v.fileName), isSyntheticDemo: v.isSyntheticDemo === true,
+    ...(v.isLiveStopwatch === true ? { isLiveStopwatch: true } : {}),
+  })), 'video');
   const stations = dedupe(arr(raw.stations).map((s, i) => ({
     id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
     ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),
@@ -56,6 +59,53 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     const f = isObj(o.frequencyConfig) ? o.frequencyConfig : undefined;
     const manual = f && typeof f.manualDurationSec === 'number' && Number.isFinite(f.manualDurationSec) && f.manualDurationSec >= 0 ? f.manualDurationSec : undefined;
     const rawPreds = Array.isArray(o.predecessorIds) ? [...new Set(o.predecessorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] : undefined;
+    const ratingPctOverride = typeof o.ratingPctOverride === 'number' && Number.isFinite(o.ratingPctOverride) ? clamp(o.ratingPctOverride, 50, 200) : undefined;
+    const pfdPctOverride = typeof o.pfdPctOverride === 'number' && Number.isFinite(o.pfdPctOverride) ? clamp(o.pfdPctOverride, 0, 100) : undefined;
+    const mostCode = optStr(o.mostCode);
+    const smedType = o.smedType === 'internal' || o.smedType === 'external' ? o.smedType : undefined;
+    const smedCrewIndex = typeof o.smedCrewIndex === 'number' && Number.isFinite(o.smedCrewIndex) ? clamp(Math.floor(o.smedCrewIndex), 1, 8) : undefined;
+    let sop: Operation['sop'];
+    if (isObj(o.sop)) {
+      const anns = Array.isArray(o.sop.annotations)
+        ? o.sop.annotations.filter(isObj).map((an, ai) => ({
+          id: str(an.id) || `ann-${ai}`,
+          kind: oneOf(an.kind, ['arrow', 'box', 'badge'] as const, 'badge'),
+          x: clamp(num(an.x, 0.5), 0, 1),
+          y: clamp(num(an.y, 0.5), 0, 1),
+          ...(typeof an.w === 'number' && Number.isFinite(an.w) ? { w: clamp(an.w, 0.01, 1) } : {}),
+          ...(typeof an.h === 'number' && Number.isFinite(an.h) ? { h: clamp(an.h, 0.01, 1) } : {}),
+          ...(optStr(an.text) ? { text: str(an.text) } : {}),
+          ...(optStr(an.color) ? { color: str(an.color) } : {}),
+        }))
+        : undefined;
+      sop = {
+        ...(optStr(o.sop.keyPoints) ? { keyPoints: str(o.sop.keyPoints) } : {}),
+        ...(optStr(o.sop.reasons) ? { reasons: str(o.sop.reasons) } : {}),
+        ...(optStr(o.sop.safetyNotes) ? { safetyNotes: str(o.sop.safetyNotes) } : {}),
+        ...(optStr(o.sop.qualityCheck) ? { qualityCheck: str(o.sop.qualityCheck) } : {}),
+        ...(optStr(o.sop.toolsAndParts) ? { toolsAndParts: str(o.sop.toolsAndParts) } : {}),
+        ...(optStr(o.sop.snapshotDataUrl) ? { snapshotDataUrl: str(o.sop.snapshotDataUrl) } : {}),
+        ...(typeof o.sop.snapshotTimeSec === 'number' && Number.isFinite(o.sop.snapshotTimeSec) ? { snapshotTimeSec: Math.max(0, o.sop.snapshotTimeSec) } : {}),
+        ...(o.sop.facesBlurred === true ? { facesBlurred: true } : {}),
+        ...(anns && anns.length ? { annotations: anns } : {}),
+      };
+    }
+    let ergo: Operation['ergo'];
+    if (isObj(o.ergo)) {
+      ergo = {
+        neck: clamp(Math.round(num(o.ergo.neck, 1)), 1, 4),
+        trunk: clamp(Math.round(num(o.ergo.trunk, 1)), 1, 6),
+        legs: clamp(Math.round(num(o.ergo.legs, 1)), 1, 4),
+        force: clamp(Math.round(num(o.ergo.force, 0)), 0, 3),
+        upperArm: clamp(Math.round(num(o.ergo.upperArm, 1)), 1, 6),
+        lowerArm: clamp(Math.round(num(o.ergo.lowerArm, 1)), 1, 2),
+        wrist: clamp(Math.round(num(o.ergo.wrist, 1)), 1, 3),
+        coupling: clamp(Math.round(num(o.ergo.coupling, 0)), 0, 3),
+        activity: clamp(Math.round(num(o.ergo.activity, 0)), 0, 3),
+        ...(typeof o.ergo.postureTimeSec === 'number' && Number.isFinite(o.ergo.postureTimeSec) ? { postureTimeSec: Math.max(0, o.ergo.postureTimeSec) } : {}),
+        ...(optStr(o.ergo.note) ? { note: str(o.ergo.note) } : {}),
+      };
+    }
     const op: Operation = {
       id: str(o.id), sequenceOrder: num(o.sequenceOrder, i), name: str(o.name, 'Operation'), code: str(o.code), scope,
       category: oneOf<Category>(o.category, ['VA', 'NNVA', 'MUDA', 'MACHINE'], 'VA'),
@@ -65,6 +115,14 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       manualLrtOverrideSec: typeof o.manualLrtOverrideSec === 'number' && Number.isFinite(o.manualLrtOverrideSec) && o.manualLrtOverrideSec >= 0 ? o.manualLrtOverrideSec : undefined,
       maskedByMachineOpId: optStr(o.maskedByMachineOpId),
       ...(rawPreds && rawPreds.length ? { predecessorIds: rawPreds } : {}),
+      ...(ratingPctOverride !== undefined ? { ratingPctOverride } : {}),
+      ...(pfdPctOverride !== undefined ? { pfdPctOverride } : {}),
+      ...(mostCode ? { mostCode } : {}),
+      ...(o.fixedStation === true ? { fixedStation: true } : {}),
+      ...(smedType ? { smedType } : {}),
+      ...(smedCrewIndex !== undefined ? { smedCrewIndex } : {}),
+      ...(sop ? { sop } : {}),
+      ...(ergo ? { ergo } : {}),
     };
     if (f || scope === 'off_cycle') {
       op.frequencyConfig = { mode: oneOf(f?.mode, ['every_x_pieces', 'per_time_interval', 'per_changeover'] as const, 'every_x_pieces'), piecesInterval: Math.max(1, num(f?.piecesInterval, 1)), timeIntervalSec: Math.max(1, num(f?.timeIntervalSec, 28800)), manualDurationSec: manual, originStationId: optStr(f?.originStationId) };
@@ -167,20 +225,24 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return out;
   };
   const splits = cleanSplits(kr.splits);
-  const pdca = dedupe(arr(kr.pdca).map(a => ({
-    id: str(a.id),
-    title: str(a.title, 'Kaizen action'),
-    phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
-    source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'pert', 'spaghetti', 'vsm', 'capacity', 'general'] as const, 'general'),
-    owner: str(a.owner),
-    dueDate: str(a.dueDate),
-    operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
-    mudaTagId: optStr(a.mudaTagId) && mudaIds.has(String(a.mudaTagId)) ? String(a.mudaTagId) : undefined,
-    reductionMode: oneOf(a.reductionMode, ['sec', 'pct'] as const, 'sec'),
-    reductionValue: Math.max(0, num(a.reductionValue, 0)),
-    enabled: a.enabled !== false,
-    note: str(a.note),
-  })), 'pdca');
+  const pdca = dedupe(arr(kr.pdca).map(a => {
+    const capexCost = typeof a.capexCost === 'number' && Number.isFinite(a.capexCost) ? Math.max(0, a.capexCost) : undefined;
+    return {
+      id: str(a.id),
+      title: str(a.title, 'Kaizen action'),
+      phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
+      source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'pert', 'spaghetti', 'vsm', 'capacity', 'smed', 'ergo', 'sop', 'general'] as const, 'general'),
+      owner: str(a.owner),
+      dueDate: str(a.dueDate),
+      operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
+      mudaTagId: optStr(a.mudaTagId) && mudaIds.has(String(a.mudaTagId)) ? String(a.mudaTagId) : undefined,
+      reductionMode: oneOf(a.reductionMode, ['sec', 'pct'] as const, 'sec'),
+      reductionValue: Math.max(0, num(a.reductionValue, 0)),
+      enabled: a.enabled !== false,
+      note: str(a.note),
+      ...(capexCost !== undefined ? { capexCost } : {}),
+    };
+  }), 'pdca');
   const scenarios = dedupe(arr(kr.scenarios).map((s, idx) => {
     const smoves: Record<string, string> = {};
     if (isObj(s.moves)) for (const [k, v] of Object.entries(s.moves)) if (operationIds.has(k) && typeof v === 'string' && v) smoves[k] = v;
@@ -220,6 +282,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const mr = isObj(raw.methodology) ? raw.methodology : {}; const dm = defaultMethodology();
   const capacityMeetsPct = clamp(num(mr.capacityMeetsPct, dm.capacityMeetsPct), 10, 100);
   const capacityNearPct = clamp(num(mr.capacityNearPct, dm.capacityNearPct), capacityMeetsPct, 150);
+  const confRaw = mr.confidenceLevelPct;
+  const confidenceLevelPct: 90 | 95 | 99 = confRaw === 90 || confRaw === 95 || confRaw === 99 ? confRaw : 95;
   const methodology = {
     referenceBasis: oneOf(mr.referenceBasis, ['lrt', 'mean', 'median', 'min'] as const, dm.referenceBasis),
     performanceRatingPct: clamp(num(mr.performanceRatingPct, dm.performanceRatingPct), 50, 200),
@@ -229,13 +293,50 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     cvWarningPct: clamp(num(mr.cvWarningPct, dm.cvWarningPct), 1, 100),
     walkingSpeedMps: clamp(num(mr.walkingSpeedMps, dm.walkingSpeedMps), 0.3, 3.0),
     vsmDefaultPace: oneOf(mr.vsmDefaultPace, ['takt', 'bottleneck'] as const, dm.vsmDefaultPace),
+    confidenceLevelPct,
+    targetPrecisionPct: clamp(num(mr.targetPrecisionPct, dm.targetPrecisionPct ?? 5), 1, 50),
   };
+
+  const governance = isObj(raw.governance) ? {
+    status: oneOf(raw.governance.status, ['draft', 'reviewed', 'approved'] as const, 'draft'),
+    version: str(raw.governance.version, '1.0'),
+    author: str(raw.governance.author),
+    reviewer: str(raw.governance.reviewer),
+    effectiveDate: str(raw.governance.effectiveDate),
+  } : undefined;
+
+  const costing = isObj(raw.costing) ? {
+    currency: str(raw.costing.currency, 'EUR'),
+    laborRatePerHour: Math.max(0, num(raw.costing.laborRatePerHour, 35)),
+    ...(typeof raw.costing.machineDowntimeRatePerHour === 'number' && Number.isFinite(raw.costing.machineDowntimeRatePerHour) ? { machineDowntimeRatePerHour: Math.max(0, raw.costing.machineDowntimeRatePerHour) } : {}),
+    ...(typeof raw.costing.changeoversPerWeek === 'number' && Number.isFinite(raw.costing.changeoversPerWeek) ? { changeoversPerWeek: Math.max(0, raw.costing.changeoversPerWeek) } : {}),
+  } : undefined;
+
+  const variantsRaw = dedupe(arr(raw.variants).map((v, vi) => {
+    const mults: Record<string, number> = {};
+    if (isObj(v.opMultipliers)) {
+      for (const [k, mv] of Object.entries(v.opMultipliers)) {
+        if (operationIds.has(k) && typeof mv === 'number' && Number.isFinite(mv) && mv >= 0) mults[k] = clamp(mv, 0, 20);
+      }
+    }
+    return {
+      id: str(v.id),
+      name: str(v.name, `Variant ${vi + 1}`),
+      code: str(v.code, `V${vi + 1}`),
+      mixPct: clamp(num(v.mixPct, 0), 0, 100),
+      ...(Object.keys(mults).length ? { opMultipliers: mults } : {}),
+    };
+  }), 'variant');
 
   const project: Project = {
     id: str(raw.id) || `prj-${Date.now().toString(36)}`, name: str(raw.name, 'Imported Study'), description: str(raw.description), schemaVersion: SCHEMA_VERSION,
     videos, stations, locations, operators, operations, observations, buffers, mudaTags,
     layout: { unitSystem: oneOf(lraw.unitSystem, ['metric_25cm', 'imperial_1ft'] as const, 'metric_25cm'), gridCols: cols, gridRows: rows, blocks, backgroundImage: bg },
-    takt, lrt, methodology, timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'mmss'] as const, 'sec'), kaizen, updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
+    takt, lrt, methodology,
+    ...(governance ? { governance } : {}),
+    ...(costing ? { costing } : {}),
+    ...(variantsRaw.length ? { variants: variantsRaw } : {}),
+    timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'tmu', 'mmss'] as const, 'sec'), kaizen, updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
   };
   return { project, warnings };
 }

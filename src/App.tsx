@@ -8,6 +8,8 @@ import { VariationsMudasView } from './components/phase2/VariationsMudasView';
 import { GanttView } from './components/phase2/GanttView';
 import { PertView } from './components/phase2/PertView';
 import { YamazumiView } from './components/phase2/YamazumiView';
+import { StandardWorkSopView } from './components/phase2/StandardWorkSopView';
+import { SmedView } from './components/phase2/SmedView';
 import { SpaghettiView } from './components/phase2/SpaghettiView';
 import { MiniVsmView } from './components/phase2/MiniVsmView';
 import { CapacityTaktView } from './components/phase2/CapacityTaktView';
@@ -52,6 +54,8 @@ export function App() {
       case 'gantt': return <GanttView />;
       case 'pert': return <PertView />;
       case 'yamazumi': return <YamazumiView />;
+      case 'sop': return <StandardWorkSopView />;
+      case 'smed': return <SmedView />;
       case 'spaghetti': return <SpaghettiView />;
       case 'vsm': return <MiniVsmView />;
       case 'capacity': return <CapacityTaktView />;

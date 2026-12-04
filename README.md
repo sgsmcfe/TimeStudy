@@ -37,28 +37,31 @@ python3 -m http.server 8080 --directory dist
 
 ## Core Capabilities
 
-### Phase 1 — Video Time Study Capture
+### Phase 1 — Video & Gemba Time Study Capture
 - **3 switchable layouts**: Top/Bottom resizable split (default), Left/Right split, and Cinema Focus with slide-over inspector drawer.
+- **Live Stopwatch Gemba Mode + Dual Video Comparison**: Capture directly on the shop floor without a video file, or synchronize two videos side-by-side (`Before` vs `After` Kaizen).
 - **Non-blocking rapid capture**: Click any operation lane (or press `1`–`9`) to mark start/stop while the video plays, with optional **Auto-Chain** (scoped per operator) and **Auto-Pause on Stop**.
-- **Full context tagging**: Active Operator, Station, and Location (racks, tool boards, QC, supermarket…) per observation, supporting hand-offs across stations and operators.
-- **One-piece, Batch & Off-cycle operations**: Automatic unit-time normalization (`raw / batchSize`) and 3 off-cycle frequency modes (`every X pieces`, `per time interval`, `per changeover`) plus CSV bulk import.
+- **Full context & methodology parameters**: Active Operator, Station, Location, per-operation **Performance Rating % / PFD % overrides**, **TMU / Basic MOST** formula calculator, **REBA/RULA** ergonomic scoring, and 1-click **SOP frame snapshot** capture.
+- **One-piece, Batch & Off-cycle operations**: Automatic unit-time normalization (`raw / batchSize`) and 3 off-cycle frequency modes (`every X pieces`, `per time interval`, `per changeover`) plus CSV/Excel matrix bulk import.
 - **Multi-track timeline**: Group by Operation, Operator, or Station; automatic sub-lanes for overlapping observations; drag bar edges to fine-tune timestamps; full Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
 - **Built-in Demo Project**: Realistic 15-cycle assembly study with a synthetic animated shop-floor video so you can test every feature immediately without uploading a file.
 
 ### Phase 2 — Lean Engineering Analytics
-- **Executive Overview**: 2×2 management summary (KPI strip, Yamazumi, Muda Pareto, Shift Capacity, Top Kaizen actions).
-- **Variations & Mudas**: Automatic **Lowest Repeatable Time (LRT)** calculation, dispersion dot-plot, Muda Pareto (8 TIMWOODS + custom tags), **unexplained spike detection**, and floating **Picture-in-Picture (PiP)** clip replay with 1-click Muda tagging.
-- **Dual Gantt & SWCT**: Observed real-time Gantt (Operator / Station / Operator@Station) + Standard Work Combination Table (SWCT) with masked machine time and Takt reference line.
-- **Yamazumi & Kaizen Simulation**: Operator or Station view, 4 metrics (`LRT`, `LRT + Variation`, `Mean`, `Max`), off-cycle toggle, Off-Station support column, and **Future State simulation** (drag-and-drop operations between bars, 1-click **Water Spider**, eliminate Muda/variation, live Current vs. Future KPI comparison).
+- **Executive Overview**: 2×2 management summary (KPI strip with simulated Kaizen ROI, Yamazumi, Muda Pareto, Shift Capacity, Top Kaizen actions).
+- **Variations & Mudas**: Automatic **Lowest Repeatable Time (LRT)** calculation, **ILO/Student required sample size ($N_{\text{req}}$ & achieved margin $\pm\%$)**, **Tukey IQR + Grubbs outlier detection**, Muda Pareto (8 TIMWOODS + custom tags), **unexplained spike detection**, and floating **Picture-in-Picture (PiP)** clip replay.
+- **Dual Gantt & SWCT**: Observed real-time Gantt (Operator / Station / Operator@Station) + Standard Work Combination Table (SWCT) with masked machine time, PERT blocking, and Takt reference line.
+- **Yamazumi & Kaizen Simulation**: Operator or Station view, **Mixed-Model Product Variants** (weighted mix, worst-case peak, min–max whiskers), **RPW + PERT constraint-aware Auto-Balance**, **REBA ergonomic color overlay & exposure table**, 1-click **Water Spider**, Shojinka staffing (`1 → N`), and PDCA actions with CapEx tracking.
+- **Standard Work SOP & SWS**: TWI Job Instruction SOP cards (*How / Why / Safety / Quality / Tools*), document governance (`Draft / Reviewed / Approved`), **client-side irreversible mosaic privacy blur** on operator photos, and Printable Standardized Work Sheet (SWS).
+- **SMED & Kaizen Financial ROI**: Dedicated 4-stage SMED workshop (IED vs OED separation, Multi-Crew Pit-Crew Gantt, EPEI lot-size reduction) and annualized Direct Labor + SMED Downtime savings with CapEx payback months.
 - **Spaghetti Diagram & Layout Editor**: Interactive 25 cm / 1 ft grid layout editor (drag/resize stations, locations, obstacles; optional floorplan image overlay), **A\* aisle routing** vs. straight line, aggregated flow vs. classic spaghetti, frequency-weighted dashed off-cycle trips, and walking KPIs (m/piece, km/shift).
 - **Mini-VSM & WIP**: Automatic process boxes from timed operations, WIP buffers with overflow alerts, Little's Law lead time, Process Cycle Efficiency (PCE), and What-If scenarios (50% WIP / One-Piece Flow).
-- **Takt & Shift Capacity Planner**: Direct or demand-calculated Takt, net shift time & OEE, and automatic extrapolation across **1×8, 2×8, 3×8 (5d), 4×8 (6d / 18 shifts), and 5×8 (7d / 21 shifts)** — all editable.
-- **A3 Presentation Mode**: Clean presentation view for shop-floor reviews and management briefings.
+- **Takt & Shift Capacity Planner**: Direct or demand-calculated Takt, net shift time & OEE, per-shift scenario modulation, and automatic extrapolation across **1×8, 2×8, 3×8 (5d), 4×8 (6d / 18 shifts), and 5×8 (7d / 21 shifts)**.
+- **Study Baseline Diff (T0 vs T1)**: Compare any exported baseline `.timestudy.json` against a follow-up study (or Measured vs Active Simulation) with operation realization % and KPI deltas.
 
 ### Persistence & Exports
 - **Local Folder Autosave** (Chrome/Edge): Pick a local folder once; TimeStudy debounces and writes `<study-name>.timestudy.json` automatically (~1 s after each edit), mirrored in browser IndexedDB.
-- **JSON Backup & Relink Video**: Export/import `.timestudy.json` files with automatic schema sanitization and 1-click local video relinking.
-- **9-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations`, `Operation Stats`, `Muda Pareto`, `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM`, `Capacity & Shifts`, `Kaizen Action Plan`.
+- **JSON Backup & Relink Video**: Export/import `.timestudy.json` files with automatic schema sanitization (`SCHEMA_VERSION = 1`) and 1-click local video relinking.
+- **12-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations`, `Operation Stats`, `Muda Pareto`, `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM`, `Capacity & Shifts`, `Kaizen Action Plan`, `PERT & Methodology`, `Standard Work SOP`, `SMED & Ergonomics`.
 - **High-DPI PNG & A3 PDF Print**: 1-click 2× PNG export on every chart + print-optimized A3 landscape report.
 
 ---
@@ -99,7 +102,8 @@ npm run verify:all     # typecheck + test + build
 
 ## Deep Documentation
 
-- [**Mémoire Technique (FR)**](docs/MEMOIRE_TECHNIQUE.md) — Référentiel complet des méthodologies de calcul, équations, hypothèses industrielles, limites, architecture et protocole de validation (LRT, Allure/PFD, Yamazumi, Baton Zones, PERT/CPM, Buffers WIP, Spaghetti A\*, Mini-VSM, Capacitaire modulable par shift).
+- [**Benchmark & Roadmap Kaizen (FR)**](docs/BENCHMARK_ET_ROADMAP.md) — Méthodologie de benchmark marché (AVIX, Timer Pro, OTRS10, Tulip, Yamazumi/SMED), matrice des écarts et roadmap RICE-Lean.
+- [**Mémoire Technique (FR)**](docs/MEMOIRE_TECHNIQUE.md) — Référentiel complet des méthodologies de calcul, équations, hypothèses industrielles, limites, architecture et protocole de validation (LRT, $N_{\text{req}}$ Student, Outliers, Basic MOST, Allure/PFD, Yamazumi Mixed-Model & RPW, SMED/ROI, REBA/RULA, PERT/CPM, Spaghetti A\*, Mini-VSM, Capacitaire).
 - [**User Guide**](docs/USER_GUIDE.md) — Step-by-step operational handbook for shop-floor time studies.
 - [**Formulas & Lean Methodology**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Exact equations for LRT, Muda conservation, Yamazumi, A\* Spaghetti, Little's Law VSM, and Shift Capacity.
 - [**Architecture & Testing**](docs/ARCHITECTURE.md) — Codebase design, JSON sanitizer, persistence architecture, 5-layer testing, and V2 extension roadmap.

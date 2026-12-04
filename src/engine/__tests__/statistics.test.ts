@@ -206,3 +206,67 @@ describe('analyze: variations ↔ Mudas', () => {
     expect(referenceBaseSec(a.ops['mc'], p.operations[1]!, meth)).toBeCloseTo(10, 6);
   });
 });
+
+describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-Op Overrides', () => {
+  it('converts TMU accurately and parses valid/invalid Basic MOST formulas', async () => {
+    const { secToTmu, tmuToSec, formatTime, parseBasicMost } = await import('../timeFormat');
+    expect(secToTmu(3.6)).toBeCloseTo(100, 6);
+    expect(tmuToSec(100)).toBeCloseTo(3.6, 6);
+    expect(formatTime(3.6, 'tmu')).toBe('100.0 TMU');
+
+    const m1 = parseBasicMost('A1 B0 G1 A1 B0 P3 A0');
+    expect(m1.valid).toBe(true);
+    expect(m1.tmu).toBe(60);
+    expect(m1.sec).toBeCloseTo(2.16, 6);
+
+    const m2 = parseBasicMost('a3 b6 g1 p0');
+    expect(m2.valid).toBe(true);
+    expect(m2.tmu).toBe(100);
+    expect(m2.sec).toBeCloseTo(3.6, 6);
+
+    const bad = parseBasicMost('INVALID CODE');
+    expect(bad.valid).toBe(false);
+    expect(bad.tmu).toBe(0);
+    expect(bad.sec).toBe(0);
+  });
+
+  it('computes Student-t sample adequacy and detects IQR/Grubbs statistical outliers', async () => {
+    const { studentT, computeSampleAdequacy, detectOutlierIndices } = await import('../statistics');
+    expect(studentT(4, 95)).toBeCloseTo(2.7764, 3);
+    expect(studentT(10, 99)).toBeCloseTo(3.1693, 3);
+
+    const tight = computeSampleAdequacy([10.0, 10.1, 10.0, 9.9, 10.1, 10.0], 95, 5);
+    expect(tight.sampleSufficient).toBe(true);
+    expect(tight.requiredN).toBeLessThanOrEqual(6);
+
+    const noisy = computeSampleAdequacy([10, 18, 12, 22, 11], 95, 5);
+    expect(noisy.sampleSufficient).toBe(false);
+    expect(noisy.requiredN).toBeGreaterThan(5);
+
+    const out = detectOutlierIndices([10, 10.1, 9.9, 10.2, 10.0, 28.0]);
+    expect(out.has(5)).toBe(true);
+    expect(out.has(0)).toBe(false);
+
+    expect(detectOutlierIndices([10, 10.1, 10.0, 10.2, 9.9]).size).toBe(0);
+  });
+
+  it('honors per-operation Rating & PFD overrides on manual ops while ignoring them on MACHINE', async () => {
+    const { standardizeManualSec, referenceBaseSec } = await import('../statistics');
+    const meth = { referenceBasis: 'lrt' as const, performanceRatingPct: 100, pfdAllowancePct: 0, capacityMeetsPct: 90, capacityNearPct: 100, cvWarningPct: 15, walkingSpeedMps: 1.2, vsmDefaultPace: 'takt' as const };
+    const p = proj();
+    p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [
+      op('va', 1, { category: 'VA', ratingPctOverride: 120, pfdPctOverride: 10 }),
+      op('mc', 2, { category: 'MACHINE', ratingPctOverride: 150, pfdPctOverride: 20 }),
+    ];
+    p.observations = [
+      obs('1', 'va', 'o1', 0, 10), obs('2', 'va', 'o1', 10, 20),
+      obs('3', 'mc', 'o1', 20, 30), obs('4', 'mc', 'o1', 30, 40),
+    ];
+    const a = analyze(p);
+    // 10 * 1.2 * 1.1 = 13.2s
+    expect(standardizeManualSec(10, 'VA', meth, p.operations[0])).toBeCloseTo(13.2, 6);
+    expect(referenceBaseSec(a.ops['va'], p.operations[0]!, meth)).toBeCloseTo(13.2, 6);
+    expect(referenceBaseSec(a.ops['mc'], p.operations[1]!, meth)).toBeCloseTo(10, 6);
+  });
+});

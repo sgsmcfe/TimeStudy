@@ -1,17 +1,20 @@
 import * as XLSX from 'xlsx';
 import type { Project } from '../types/domain';
-import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor } from '../engine/statistics';
+import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor, referenceBaseSec } from '../engine/statistics';
 import { computeYamazumi, evaluateScenario } from '../engine/yamazumi';
 import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
 import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
 import { computePert } from '../engine/pert';
-import { defaultMethodology } from '../data/defaults';
+import { computeSmed, computeKaizenRoi } from '../engine/smed';
+import { computeReba, computeRula } from '../engine/ergonomics';
+import { defaultGovernance, defaultMethodology } from '../data/defaults';
 import { round } from '../engine/timeFormat';
 
 export const SHEET_NAMES = [
   'Summary & KPIs', 'Raw Observations', 'Operation Stats', 'Muda Pareto', 'Yamazumi Data',
   'Spaghetti & Travel', 'WIP & Mini-VSM', 'Capacity & Shifts', 'Kaizen Action Plan', 'PERT & Methodology',
+  'Standard Work SOP', 'SMED & Ergonomics',
 ] as const;
 
 type Row = (string | number | boolean)[];
@@ -73,11 +76,13 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 
-  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT']];
+  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT', 'Required N', 'Margin ±%', 'Sample Sufficient', 'Outliers', 'Rating %', 'PFD %']];
   for (const op of [...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder)) {
     const s = a.ops[op.id];
-    if (!s) { stats.push([op.name, op.scope, op.category, 0]); continue; }
-    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride]);
+    const rating = op.category === 'MACHINE' ? 100 : (op.ratingPctOverride ?? meth.performanceRatingPct);
+    const pfd = op.category === 'MACHINE' ? 0 : (op.pfdPctOverride ?? meth.pfdAllowancePct);
+    if (!s) { stats.push([op.name, op.scope, op.category, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, 0, false, 0, rating, pfd]); continue; }
+    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride, s.requiredN, r(s.achievedErrorPct), s.sampleSufficient, s.outlierIds.length, rating, pfd]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(stats), SHEET_NAMES[2]);
 
@@ -162,6 +167,51 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ]),
   ];
   XLSX.utils.book_append_sheet(wb, sheet(pm), SHEET_NAMES[9]);
+
+  const gov = { ...defaultGovernance(), ...(project.governance ?? {}) };
+  const sopRows: Row[] = [
+    ['Standard Work SOP & Governance'],
+    ['Status', gov.status, 'Version', gov.version, 'Author', gov.author, 'Reviewer', gov.reviewer, 'Effective Date', gov.effectiveDate],
+    [],
+    ['Seq', 'Code', 'Operation', 'Scope', 'Category', 'Station', 'Operator', 'Std Time (s)', 'Key Points (How)', 'Reasons (Why)', 'Safety', 'Quality Check', 'Tools & Parts', 'MOST Formula'],
+  ];
+  for (const op of [...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder)) {
+    const stdSec = op.scope === 'off_cycle'
+      ? r(a.offCycle[op.id]?.unitSec ?? 0)
+      : r(referenceBaseSec(a.ops[op.id], op, project.methodology));
+    sopRows.push([
+      op.sequenceOrder, op.code, op.name, op.scope, op.category,
+      station(op.defaultStationId), operator(op.defaultOperatorId), stdSec,
+      op.sop?.keyPoints ?? '', op.sop?.reasons ?? '', op.sop?.safetyNotes ?? '',
+      op.sop?.qualityCheck ?? '', op.sop?.toolsAndParts ?? '', op.mostCode ?? '',
+    ]);
+  }
+  XLSX.utils.book_append_sheet(wb, sheet(sopRows), SHEET_NAMES[10]);
+
+  const smed = computeSmed(project, a, { future: sim });
+  const roi = computeKaizenRoi(project, a);
+  const smedErgo: Row[] = [
+    ['SMED Workshop Summary'],
+    ['Sequential Total (s)', 'IED Downtime Before (s)', 'IED Downtime After (s)', 'External OED (s)', 'Downtime Saved (s)', 'Saved (%)', 'Crews', 'Lot Before', 'Recommended EPEI Lot'],
+    [r(smed.sequentialTotalSec), r(smed.internalDowntimeBeforeSec), r(smed.internalDowntimeAfterSec), r(smed.externalRunSec), r(smed.downtimeSavedSec), r(smed.downtimeSavedPct), smed.crewCount, smed.lotSizeBefore, smed.recommendedLotSizeAfter],
+    [],
+    ['SMED Changeover Tasks'],
+    ['Code', 'Operation', 'Type', 'Crew #', 'Before (s)', 'After (s)', 'Start (s)', 'End (s)'],
+    ...smed.tasks.map(t => [t.op.code, t.op.name, t.smedType, t.crewIndex, r(t.beforeSec), r(t.afterSec), r(t.startSec), r(t.endSec)]),
+    [],
+    ['Kaizen Financial ROI & Payback'],
+    ['Currency', 'Annual Demand (pcs)', 'Labor Savings/yr', 'SMED Savings/yr', 'Total Annual Savings', 'Total CapEx', 'Net Year-1 Benefit', 'Payback (months)'],
+    [roi.currency, Math.round(roi.annualDemandPcs), r(roi.laborSavingsPerYear), r(roi.smedSavingsPerYear), r(roi.totalAnnualSavings), r(roi.totalCapex), r(roi.netFirstYearBenefit), r(roi.paybackMonths)],
+    [],
+    ['Ergonomic Risk Assessment (REBA / RULA)'],
+    ['Operation', 'Assessed', 'REBA Score', 'REBA Risk', 'RULA Score', 'RULA Action', 'Note'],
+    ...[...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder).map(op => {
+      const reba = computeReba(op.ergo);
+      const rula = computeRula(op.ergo);
+      return [op.name, reba.assessed, reba.finalScore, reba.actionLabel, rula.finalScore, rula.actionLabel, op.ergo?.note ?? ''];
+    }),
+  ];
+  XLSX.utils.book_append_sheet(wb, sheet(smedErgo), SHEET_NAMES[11]);
 
   void validObservation;
   return wb;

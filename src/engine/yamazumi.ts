@@ -15,11 +15,15 @@ export interface YamOptions {
   /** apply project.kaizen (Future State) */ future?: boolean;
   /** optional flexible staffing scenario overriding bar count, moves, splits, and takt */
   scenario?: StaffingScenario;
+  /** Mixed-Model mode: 'weighted' (mix %), 'peak' (worst-case variant per op), or a specific ProductVariant.id */
+  variantMode?: 'weighted' | 'peak' | string;
 }
 export interface YamSegment { operationId: string; category: Category | 'OFFCYCLE'; sec: number; label?: string; masked?: boolean; shared?: boolean; }
 export interface YamBar {
   key: string; label: string; kind: 'normal' | 'support' | 'virtual'; parallel?: number; sharedOperators?: string[];
   segments: YamSegment[]; va: number; nnva: number; muda: number; machine: number; offCycle: number; variation: number; total: number; manual: number;
+  /** Present when ProductVariants are defined: min/max load across individual variants */
+  variantMinTotal?: number; variantMaxTotal?: number; peakVariantCode?: string;
 }
 export interface YamKpis {
   bottleneckSec: number; bottleneckKey?: string; sumLoad: number; lbePct: number; headcountRaw: number; headcount: number;
@@ -43,7 +47,7 @@ const emptyBar = (key: string, label: string, kind: YamBar['kind']): YamBar =>
 export function computeOpKaizen(project: Project, op: Operation, metric: YamMetric, analysis: Analysis, applyKaizen: boolean): OpKaizenPreview {
   const isOff = op.scope === 'off_cycle';
   let beforeBase = 0; let beforeVariation = 0;
-  if (isOff) beforeBase = standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology);
+  if (isOff) beforeBase = standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology, op);
   else {
     const s = analysis.ops[op.id];
     if (s) {
@@ -51,10 +55,10 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
         case 'lrt': beforeBase = referenceBaseSec(s, op, project.methodology); break;
         case 'lrt_var':
           beforeBase = referenceBaseSec(s, op, project.methodology);
-          beforeVariation = standardizeManualSec(s.meanExcess, op.category, project.methodology);
+          beforeVariation = standardizeManualSec(s.meanExcess, op.category, project.methodology, op);
           break;
-        case 'mean': beforeBase = standardizeManualSec(s.mean, op.category, project.methodology); break;
-        case 'max': beforeBase = standardizeManualSec(s.max, op.category, project.methodology); break;
+        case 'mean': beforeBase = standardizeManualSec(s.mean, op.category, project.methodology, op); break;
+        case 'max': beforeBase = standardizeManualSec(s.max, op.category, project.methodology, op); break;
       }
     }
   }
@@ -201,6 +205,30 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const splitsMap = sc ? sc.splits : k?.splits;
   const sorted = [...project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
+  const variants = project.variants ?? [];
+  const hasVariants = variants.length > 0;
+  const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
+  const variantMult = (opId: string): number => {
+    if (!hasVariants) return 1;
+    const mode = opts.variantMode ?? 'weighted';
+    if (mode === 'peak') return Math.max(0, ...variants.map(v => v.opMultipliers?.[opId] ?? 1));
+    if (mode !== 'weighted') {
+      const target = variants.find(v => v.id === mode);
+      if (target) return Math.max(0, target.opMultipliers?.[opId] ?? 1);
+    }
+    if (totalMix > EPS) return variants.reduce((s, v) => s + (Math.max(0, v.mixPct) / totalMix) * Math.max(0, v.opMultipliers?.[opId] ?? 1), 0);
+    return variants.reduce((s, v) => s + Math.max(0, v.opMultipliers?.[opId] ?? 1), 0) / variants.length;
+  };
+  const barVarLoads = new Map<string, number[]>();
+  const addVariantLoad = (bKey: string, opId: string, baseAndVar: number) => {
+    if (!hasVariants) return;
+    let arr = barVarLoads.get(bKey);
+    if (!arr) { arr = new Array(variants.length).fill(0); barVarLoads.set(bKey, arr); }
+    variants.forEach((v, vi) => {
+      arr![vi] = arr![vi]! + baseAndVar * Math.max(0, v.opMultipliers?.[opId] ?? 1);
+    });
+  };
+
   // Track masked manual time per machine op on the same station (for station view)
   const machineTimeByOp = new Map<string, { stationKey: string; sec: number }>();
   if (opts.view === 'station' && !sc) {
@@ -209,7 +237,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
         const stKey = (k?.moves[op.id] || primaryStation(project, op) || UNASSIGNED);
         const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
         const par = k?.stationParallel?.[stKey] ?? 1;
-        machineTimeByOp.set(op.id, { stationKey: stKey, sec: prev.afterBase / Math.max(1, par) });
+        machineTimeByOp.set(op.id, { stationKey: stKey, sec: (prev.afterBase * variantMult(op.id)) / Math.max(1, par) });
       }
     }
   }
@@ -243,8 +271,11 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     }
 
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
-    const effBase = prev.afterBase / parallelN;
-    const effVar = prev.afterVariation / parallelN;
+    const vm = variantMult(op.id);
+    const rawBase = prev.afterBase / parallelN;
+    const rawVar = prev.afterVariation / parallelN;
+    const effBase = rawBase * vm;
+    const effVar = rawVar * vm;
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
 
     // Check masked-during-machine in Station view
@@ -256,8 +287,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const f2 = clamp(split.secondPct, 1, 99) / 100;
       const f1 = 1 - f2;
       addToBar(bar, op.id, cat, effBase * f1, effVar * f1, split.part1Name || `${op.name} (1/2)`, false, isShared);
+      addVariantLoad(key, op.id, (rawBase + rawVar) * f1);
       const bar2 = ensure(split.targetBar, labelFor(split.targetBar), kindFor(split.targetBar));
       addToBar(bar2, op.id, cat, effBase * f2, effVar * f2, split.part2Name || `${op.name} (2/2)`, false, isShared);
+      addVariantLoad(split.targetBar, op.id, (rawBase + rawVar) * f2);
     } else if (isMaskedOnStation && mInfo) {
       const used = maskedUsedByMachine.get(op.maskedByMachineOpId!) ?? 0;
       const free = Math.max(0, mInfo.sec - used);
@@ -265,15 +298,35 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const overflowPart = Math.max(0, effBase - maskedPart);
       maskedUsedByMachine.set(op.maskedByMachineOpId!, used + effBase);
       if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (masked)`, true, isShared);
-      if (overflowPart > EPS || effVar > EPS) addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false, isShared);
+      if (overflowPart > EPS || effVar > EPS) {
+        addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false, isShared);
+        addVariantLoad(key, op.id, overflowPart / Math.max(EPS, vm || 1) + rawVar);
+      }
     } else {
       addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
+      addVariantLoad(key, op.id, rawBase + rawVar);
     }
   }
 
   for (const b of bars.values()) {
     b.manual = b.va + b.nnva + b.muda + b.offCycle;
     b.total = b.va + b.nnva + b.muda + b.machine + b.offCycle + b.variation;
+    if (hasVariants) {
+      const vLoads = barVarLoads.get(b.key);
+      if (vLoads && vLoads.length) {
+        let minV = Infinity; let maxV = -Infinity; let maxIdx = 0;
+        vLoads.forEach((v, idx) => {
+          if (v < minV) minV = v;
+          if (v > maxV) { maxV = v; maxIdx = idx; }
+        });
+        b.variantMinTotal = Number.isFinite(minV) ? minV : 0;
+        b.variantMaxTotal = Number.isFinite(maxV) ? maxV : 0;
+        b.peakVariantCode = variants[maxIdx]?.code;
+      } else {
+        b.variantMinTotal = b.total;
+        b.variantMaxTotal = b.total;
+      }
+    }
   }
   const list = order.map(x => bars.get(x)!).filter(b => b.key !== UNASSIGNED || b.total > 0);
   if (bars.has(OFF_STATION)) { const i = list.findIndex(b => b.key === OFF_STATION); if (i >= 0) list.push(list.splice(i, 1)[0]!); }
@@ -472,6 +525,168 @@ export function autoBalanceSharedZones(
     assignedOp.set(op.id, best);
     loads.set(best, bestLoad + dur);
   }
+  return moves;
+}
+
+/**
+ * Constraint-aware line balancing via Ranked Positional Weight (RPW):
+ * respects PERT precedence DAG (unless decoupled by a WIP buffer), honors `fixedStation`
+ * monument operations, and balances workloads across existing operators or stations vs target Takt.
+ */
+export function autoBalanceRpw(
+  project: Project,
+  opts: { view: YamView; metric: YamMetric; targetTaktSec?: number; includeOffCycle?: boolean; showMachine?: boolean },
+  analysis: Analysis = analyze(project),
+): Record<string, string> {
+  const moves: Record<string, string> = { ...project.kaizen.moves };
+  const barKeys = opts.view === 'operator'
+    ? project.operators.map(o => o.id)
+    : [...project.stations].sort((a, b) => a.order - b.order).map(s => s.id);
+  if (barKeys.length < 2) return moves;
+
+  const barRank = new Map<string, number>();
+  barKeys.forEach((k, i) => barRank.set(k, i));
+  const showMachine = opts.showMachine ?? opts.view === 'station';
+  const takt = opts.targetTaktSec && opts.targetTaktSec > 0 ? opts.targetTaktSec : computeTakt(project.takt).taktSec;
+
+  const cyclicAll = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
+  const cyclic = cyclicAll.filter(op => {
+    if (op.category === 'MACHINE' && !showMachine) return false;
+    if (project.kaizen.eliminateMuda && op.category === 'MUDA') return false;
+    return true;
+  });
+  const opById = new Map(cyclic.map(o => [o.id, o]));
+  const durMap = new Map<string, number>();
+  for (const op of cyclic) {
+    const stId = primaryStation(project, op);
+    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    durMap.set(op.id, computeOpKaizen(project, op, opts.metric, analysis, true).afterSec / par);
+  }
+
+  // Build adjacency and compute Ranked Positional Weight (own duration + all transitive successors)
+  const succs = new Map<string, string[]>();
+  const preds = new Map<string, string[]>();
+  const indeg = new Map<string, number>();
+  for (const op of cyclic) { succs.set(op.id, []); preds.set(op.id, []); indeg.set(op.id, 0); }
+  for (const op of cyclic) {
+    for (const pid of op.predecessorIds ?? []) {
+      if (!opById.has(pid) || pid === op.id) continue;
+      succs.get(pid)!.push(op.id);
+      preds.get(op.id)!.push(pid);
+      indeg.set(op.id, (indeg.get(op.id) ?? 0) + 1);
+    }
+  }
+  const rpw = new Map<string, number>();
+  for (const op of cyclic) {
+    const seen = new Set<string>([op.id]);
+    const stack = [...(succs.get(op.id) ?? [])];
+    let w = durMap.get(op.id) ?? 0;
+    while (stack.length) {
+      const sid = stack.pop()!;
+      if (seen.has(sid)) continue;
+      seen.add(sid);
+      w += durMap.get(sid) ?? 0;
+      for (const nxt of succs.get(sid) ?? []) stack.push(nxt);
+    }
+    rpw.set(op.id, w);
+  }
+
+  // Pre-reserve fixed operations on their monument bar
+  const fixedBarIdx = new Map<string, number>();
+  const loads = new Array<number>(barKeys.length).fill(0);
+  for (const op of cyclic) {
+    if (!op.fixedStation) continue;
+    const orig = opts.view === 'operator' ? (primaryOperator(project, op) ?? barKeys[0]!) : (primaryStation(project, op) ?? barKeys[0]!);
+    const idx = barRank.get(orig) ?? 0;
+    fixedBarIdx.set(op.id, idx);
+    loads[idx] = loads[idx]! + (durMap.get(op.id) ?? 0);
+  }
+
+  const assignedBarIdx = new Map<string, number>();
+  const ready = cyclic.filter(o => (indeg.get(o.id) ?? 0) === 0);
+  const placed = new Set<string>();
+
+  while (ready.length) {
+    ready.sort((a, b) => ((rpw.get(b.id) ?? 0) - (rpw.get(a.id) ?? 0)) || (a.sequenceOrder - b.sequenceOrder));
+    const cur = ready.shift()!;
+    if (placed.has(cur.id)) continue;
+    placed.add(cur.id);
+
+    let chosenIdx = 0;
+    if (fixedBarIdx.has(cur.id)) {
+      chosenIdx = fixedBarIdx.get(cur.id)!;
+    } else {
+      let minIdx = 0;
+      for (const pid of preds.get(cur.id) ?? []) {
+        const pOp = opById.get(pid);
+        if (!pOp || isDecoupledByBuffer(project, pOp, cur)) continue;
+        const pIdx = assignedBarIdx.get(pid);
+        if (pIdx !== undefined) minIdx = Math.max(minIdx, pIdx);
+      }
+      // Also cap by any unbuffered fixed downstream descendant so fixed monument precedence holds
+      let maxIdx = barKeys.length - 1;
+      const seenSucc = new Set<string>();
+      const q = [...(succs.get(cur.id) ?? [])];
+      while (q.length) {
+        const sid = q.shift()!;
+        if (seenSucc.has(sid)) continue;
+        seenSucc.add(sid);
+        const sOp = opById.get(sid);
+        if (sOp && fixedBarIdx.has(sid) && !isDecoupledByBuffer(project, cur, sOp)) {
+          maxIdx = Math.min(maxIdx, fixedBarIdx.get(sid)!);
+        }
+        for (const nxt of succs.get(sid) ?? []) q.push(nxt);
+      }
+      if (maxIdx < minIdx) maxIdx = barKeys.length - 1;
+
+      const d = durMap.get(cur.id) ?? 0;
+      let fitIdx = -1;
+      if (takt > EPS) {
+        for (let idx = minIdx; idx <= maxIdx; idx++) {
+          if (loads[idx]! + d <= takt + EPS) { fitIdx = idx; break; }
+        }
+      }
+      if (fitIdx >= 0) {
+        chosenIdx = fitIdx;
+      } else {
+        chosenIdx = minIdx;
+        for (let idx = minIdx + 1; idx <= maxIdx; idx++) {
+          if (loads[idx]! < loads[chosenIdx]! - EPS) chosenIdx = idx;
+        }
+      }
+      loads[chosenIdx] = loads[chosenIdx]! + d;
+    }
+    assignedBarIdx.set(cur.id, chosenIdx);
+    moves[cur.id] = barKeys[chosenIdx]!;
+
+    for (const sid of succs.get(cur.id) ?? []) {
+      const nextDeg = (indeg.get(sid) ?? 1) - 1;
+      indeg.set(sid, nextDeg);
+      if (nextDeg === 0 && !placed.has(sid)) ready.push(opById.get(sid)!);
+    }
+  }
+
+  // Fallback for any cycle-blocked ops
+  for (const op of cyclic) {
+    if (placed.has(op.id)) continue;
+    const idx = fixedBarIdx.get(op.id) ?? loads.indexOf(Math.min(...loads));
+    moves[op.id] = barKeys[Math.max(0, idx)]!;
+    if (!fixedBarIdx.has(op.id)) loads[Math.max(0, idx)]! += durMap.get(op.id) ?? 0;
+  }
+
+  // Optionally balance off-cycle ops in operator view
+  if (opts.includeOffCycle && opts.view === 'operator') {
+    const offOps = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+    for (const op of offOps) {
+      if (op.fixedStation) continue;
+      const d = computeOpKaizen(project, op, opts.metric, analysis, true).afterSec;
+      let bestIdx = 0;
+      for (let i = 1; i < barKeys.length; i++) if (loads[i]! < loads[bestIdx]! - EPS) bestIdx = i;
+      moves[op.id] = barKeys[bestIdx]!;
+      loads[bestIdx] = loads[bestIdx]! + d;
+    }
+  }
+
   return moves;
 }
 

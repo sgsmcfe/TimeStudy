@@ -3,10 +3,12 @@ import fc from 'fast-check';
 import { sanitizeProject, parseProjectJson } from '../sanitizer';
 import { buildDemoProject } from '../../data/demoProject';
 import { analyze } from '../statistics';
-import { computeYamazumi } from '../yamazumi';
+import { autoBalanceRpw, computeYamazumi } from '../yamazumi';
 import { computeSpaghetti } from '../spaghetti';
 import { computeVsm } from '../vsm';
 import { computeCapacity, computeTakt } from '../capacity';
+import { computeSmed, computeKaizenRoi } from '../smed';
+import { computeYamazumiErgo } from '../ergonomics';
 import { observedGantt, standardGantt } from '../gantt';
 import { emptyProject } from '../../data/defaults';
 import { randomFactory } from './helpers';
@@ -22,9 +24,14 @@ export function runAllEngines(p: Project) {
   const yf = computeYamazumi({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, { view: 'operator', metric: 'lrt_var', ...yamOps, future: true }, a); walk(yf);
   for (const route of ['astar', 'direct'] as const) walk(computeSpaghetti(p, { route }, a));
   for (const pace of ['takt', 'bottleneck'] as const) walk(computeVsm(p, pace, a));
-  const cap = computeCapacity(p.takt, computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a).kpis.bottleneckSec); walk(cap); walk(computeTakt(p.takt));
+  const yamCur = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
+  const cap = computeCapacity(p.takt, yamCur.kpis.bottleneckSec); walk(cap); walk(computeTakt(p.takt));
   for (const group of ['operator', 'station', 'combined'] as const) walk(observedGantt(p, { group }));
   walk(standardGantt(p, 'operator', a)); walk(standardGantt(p, 'station', a));
+  walk(computeSmed(p, a));
+  walk(computeKaizenRoi(p, a));
+  walk(computeYamazumiErgo(p, yamCur));
+  autoBalanceRpw(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
   return { a, nums };
 }
 

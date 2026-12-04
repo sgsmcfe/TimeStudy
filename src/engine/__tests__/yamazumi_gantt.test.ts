@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { computeYamazumi, computeOpKaizen, balanceSequence, generateStaffingScenarios, evaluateScenario, addWaterSpider, moveOperation, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { computeYamazumi, computeOpKaizen, balanceSequence, generateStaffingScenarios, evaluateScenario, addWaterSpider, moveOperation, autoBalanceRpw, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { checkPrecedenceViolations } from '../pert';
 import { buildDemoProject } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
@@ -158,6 +159,63 @@ describe('Yamazumi', () => {
     expect(s1.label).toContain('×2');
     expect(s1.total).toBeCloseTo(6.5, 6);
     expect(s2.total).toBeCloseTo(12, 6);
+  });
+
+  it('computes Mixed-Model Yamazumi (weighted, peak, min-max bounds, single variant)', () => {
+    const p = small();
+    p.variants = [
+      { id: 'v1', name: 'Standard', code: 'STD', mixPct: 60, opMultipliers: { va: 1 } },
+      { id: 'v2', name: 'Heavy', code: 'HVY', mixPct: 40, opMultipliers: { va: 2, mud: 0 } },
+    ];
+    // Weighted: va = 10*(0.6*1 + 0.4*2) = 14s, mud = 3*(0.6*1 + 0.4*0) = 1.8s -> o1 = 15.8s
+    const w = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false, variantMode: 'weighted' });
+    const o1w = w.bars.find(b => b.key === 'o1')!;
+    expect(o1w.total).toBeCloseTo(15.8, 6);
+    expect(o1w.variantMinTotal).toBeCloseTo(13, 6);
+    expect(o1w.variantMaxTotal).toBeCloseTo(20, 6);
+    expect(o1w.peakVariantCode).toBe('HVY');
+
+    // Peak: max across variants for each op -> va=20s, mud=3s -> o1 = 23s
+    const pk = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false, variantMode: 'peak' });
+    expect(pk.bars.find(b => b.key === 'o1')!.total).toBeCloseTo(23, 6);
+
+    // Individual variant v2: va=20s, mud=0s -> o1 = 20s
+    const v2 = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false, variantMode: 'v2' });
+    expect(v2.bars.find(b => b.key === 'o1')!.total).toBeCloseTo(20, 6);
+  });
+
+  it('autoBalanceRpw respects PERT precedence order and fixedStation monuments', () => {
+    const p = proj();
+    p.takt.taktSeconds = 20;
+    p.operators = [
+      { id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' },
+      { id: 'o2', name: 'O2', code: 'O2', color: '', role: 'line' },
+    ];
+    p.stations = [
+      { id: 's1', name: 'S1', code: 'S1', color: '', order: 1 },
+      { id: 's2', name: 'S2', code: 'S2', color: '', order: 2 },
+    ];
+    p.operations = [
+      op('a', 1, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+      op('b', 2, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1', predecessorIds: ['a'] }),
+      op('mon', 3, { category: 'MACHINE', defaultOperatorId: 'o2', defaultStationId: 's2', fixedStation: true, predecessorIds: ['b'] }),
+      op('c', 4, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1', predecessorIds: ['mon'] }),
+    ];
+    const mk = (id: string, who: string, st: string, d: number) => [obs(`${id}1`, id, who, 0, d, { stationId: st }), obs(`${id}2`, id, who, 50, 50 + d, { stationId: st })];
+    p.observations = [
+      ...mk('a', 'o1', 's1', 8),
+      ...mk('b', 'o1', 's1', 8),
+      ...mk('mon', 'o2', 's2', 6),
+      ...mk('c', 'o1', 's1', 7),
+    ];
+
+    const moves = autoBalanceRpw(p, { view: 'operator', metric: 'lrt', targetTaktSec: 20, includeOffCycle: false, showMachine: true });
+    // Fixed monument MUST remain anchored on o2
+    expect(moves['mon']).toBe('o2');
+    // Predecessors may be on o1 or o2, successor 'c' after 'mon' on o2 MUST NOT move backward before o2
+    expect(moves['c']).toBe('o2');
+    const violations = checkPrecedenceViolations(p, moves, { o1: 0, o2: 1 }, k => k);
+    expect(violations).toEqual([]);
   });
 });
 

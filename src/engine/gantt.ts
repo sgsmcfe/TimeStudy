@@ -94,7 +94,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
     const isShared = !!stId && sharedStationIds.has(stId);
     if (op.scope === 'off_cycle') {
-      const offDur = future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology);
+      const offDur = future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology, op);
       lane.offCycleSec += offDur / par;
       continue;
     }

@@ -2,8 +2,8 @@ import { useStudy } from '../state/StudyContext';
 import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
 
-const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', settings: '⚙️', exports: '📤' };
-const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca'];
+const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', sop: '📋', smed: '⚡', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', settings: '⚙️', exports: '📤' };
+const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'sop', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca'];
 
 export function Sidebar() {
   const { project, ui, store } = useStudy();
@@ -53,7 +53,7 @@ export function Sidebar() {
         </button>
         <div className="row label">
           <div className="seg" role="group" aria-label="Time unit">
-            {(['sec', 'cmin', 'mmss'] as const).map(u => <button key={u} id={`unit-${u}`} className={project.timeUnit === u ? 'on' : ''} onClick={() => store.setUnit(u)}>{u === 'sec' ? 's' : u === 'cmin' ? 'cmin' : 'mm:ss'}</button>)}
+            {(['sec', 'cmin', 'tmu', 'mmss'] as const).map(u => <button key={u} id={`unit-${u}`} className={project.timeUnit === u ? 'on' : ''} onClick={() => store.setUnit(u)}>{u === 'sec' ? 's' : u === 'cmin' ? 'cmin' : u === 'tmu' ? 'TMU' : 'mm:ss'}</button>)}
           </div>
           <span className="spacer" />
           <button className="btn sm" id="btn-theme" aria-label="Toggle dark mode" onClick={() => store.setPrefs({ theme: ui.prefs.theme === 'dark' ? 'light' : 'dark' })}>{ui.prefs.theme === 'dark' ? '☀' : '🌙'}</button>

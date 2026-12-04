@@ -2,14 +2,15 @@ import { useMemo } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, Kpi, NumField, Seg, pageTitle } from '../common';
-import { defaultLrt, defaultMethodology } from '../../data/defaults';
+import { defaultCosting, defaultLrt, defaultMethodology } from '../../data/defaults';
 import { manualStandardFactor, referenceBaseSec } from '../../engine/statistics';
 import { computeCapacity, computeTakt, netShiftMin } from '../../engine/capacity';
 import { computeYamazumi } from '../../engine/yamazumi';
 import { computeVsm } from '../../engine/vsm';
 import { computeSpaghetti } from '../../engine/spaghetti';
+import { computeKaizenRoi } from '../../engine/smed';
 import { fmtInt } from '../../engine/timeFormat';
-import type { LrtConfig, MethodologyConfig, ReferenceTimeBasis, TaktConfig, TimeUnit, UnitSystem } from '../../types/domain';
+import type { CostingConfig, LrtConfig, MethodologyConfig, ReferenceTimeBasis, TaktConfig, TimeUnit, UnitSystem } from '../../types/domain';
 
 interface Preset {
   id: string;
@@ -28,6 +29,7 @@ const PRESETS: Preset[] = [
     methodology: {
       referenceBasis: 'lrt', performanceRatingPct: 100, pfdAllowancePct: 0,
       capacityMeetsPct: 90, capacityNearPct: 100, cvWarningPct: 15, walkingSpeedMps: 1.2, vsmDefaultPace: 'takt',
+      confidenceLevelPct: 95, targetPrecisionPct: 5,
     },
     lrt: { tolerancePct: 5, toleranceSec: 0.3, minRepeats: 2, variationThresholdPct: 15 },
     targetCyclePct: 85,
@@ -39,6 +41,7 @@ const PRESETS: Preset[] = [
     methodology: {
       referenceBasis: 'mean', performanceRatingPct: 100, pfdAllowancePct: 12,
       capacityMeetsPct: 85, capacityNearPct: 95, cvWarningPct: 15, walkingSpeedMps: 1.25, vsmDefaultPace: 'takt',
+      confidenceLevelPct: 95, targetPrecisionPct: 5,
     },
     lrt: { tolerancePct: 5, toleranceSec: 0.5, minRepeats: 2, variationThresholdPct: 15 },
     targetCyclePct: 90,
@@ -50,6 +53,7 @@ const PRESETS: Preset[] = [
     methodology: {
       referenceBasis: 'lrt', performanceRatingPct: 100, pfdAllowancePct: 5,
       capacityMeetsPct: 85, capacityNearPct: 95, cvWarningPct: 10, walkingSpeedMps: 1.3, vsmDefaultPace: 'bottleneck',
+      confidenceLevelPct: 95, targetPrecisionPct: 3,
     },
     lrt: { tolerancePct: 3, toleranceSec: 0.25, minRepeats: 3, variationThresholdPct: 10 },
     targetCyclePct: 80,
@@ -69,6 +73,7 @@ export function MethodologySettingsView() {
   const fmt = useFmt();
 
   const m: MethodologyConfig = useMemo(() => ({ ...defaultMethodology(), ...(project.methodology ?? {}) }), [project.methodology]);
+  const c: CostingConfig = useMemo(() => ({ ...defaultCosting(), ...(project.costing ?? {}) }), [project.costing]);
   const factor = manualStandardFactor(m);
 
   const upM = (patch: Partial<MethodologyConfig>) =>
@@ -77,6 +82,9 @@ export function MethodologySettingsView() {
       if (next.capacityNearPct < next.capacityMeetsPct) next.capacityNearPct = next.capacityMeetsPct;
       return { ...p, methodology: next };
     }, `meth:${Object.keys(patch).join()}`);
+
+  const upCosting = (patch: Partial<CostingConfig>) =>
+    store.commit(p => ({ ...p, costing: { ...defaultCosting(), ...(p.costing ?? {}), ...patch } }), `costing:${Object.keys(patch).join()}`);
 
   const upLrt = (patch: Partial<LrtConfig>) =>
     store.commit(p => ({ ...p, lrt: { ...p.lrt, ...patch } }), `lrt:${Object.keys(patch).join()}`);
@@ -106,6 +114,7 @@ export function MethodologySettingsView() {
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: m.capacityMeetsPct, nearPct: m.capacityNearPct }), [project.takt, yam, m]);
   const vsm = useMemo(() => computeVsm(project, m.vsmDefaultPace, a, { future: project.kaizen.active }), [project, m.vsmDefaultPace, a]);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
+  const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
   const activeCap = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
 
   // Pick a representative cyclic manual operation for live LRT & Standard Time preview
@@ -175,9 +184,13 @@ export function MethodologySettingsView() {
               <NumField id="in-lrt-min-rep" label="Min repeats" int min={1} max={10} value={project.lrt.minRepeats} onChange={v => upLrt({ minRepeats: v })} width={95} />
               <NumField id="in-lrt-var-pct" label="Spike threshold (%)" min={0} max={100} value={project.lrt.variationThresholdPct} onChange={v => upLrt({ variationThresholdPct: v })} width={120} />
               <NumField id="in-cv-warn" label="CV % warning" min={1} max={100} value={m.cvWarningPct} onChange={v => upM({ cvWarningPct: v })} width={110} />
+              <Seg<'90' | '95' | '99'> label="Confidence level" value={String(m.confidenceLevelPct ?? 95) as '90' | '95' | '99'} onChange={v => upM({ confidenceLevelPct: Number(v) as 90 | 95 | 99 })}
+                options={[{ v: '90', l: '90% IC' }, { v: '95', l: '95% IC' }, { v: '99', l: '99% IC' }]} />
+              <NumField id="in-prec-pct" label="Target precision (±%)" min={1} max={50} value={m.targetPrecisionPct ?? 5} onChange={v => upM({ targetPrecisionPct: v })} width={125} />
             </div>
             <div className="method-def">
               <div><b>Lowest Repeatable Time (LRT):</b> Smallest observed unit time <code>a</code> with at least <code>minRepeats</code> samples within <code>a + max(tolSec, a × tolPct / 100)</code>. Represents the true achievable repeatable work content without waste spikes.</div>
+              <div><b>ILO / Student Sample Adequacy:</b> Required cycles <code>N_req = ceil((t × s / (e × Mean))²)</code> for confidence <b>{m.confidenceLevelPct ?? 95}%</b> and relative precision <b>±{m.targetPrecisionPct ?? 5}%</b>.</div>
               <div><b>Unexplained Spike:</b> Any untagged observation where <code>(t − LRT) / LRT &gt; Spike%</code>.</div>
               <div><b>CV % (Coefficient of Variation):</b> <code>(StdDev / Mean) × 100</code>. Operations above <b>{m.cvWarningPct}%</b> are flagged in Variations &amp; Mudas.</div>
             </div>
@@ -287,16 +300,47 @@ export function MethodologySettingsView() {
                 label="Time display unit"
                 value={project.timeUnit}
                 onChange={(v: TimeUnit) => store.commit(p => ({ ...p, timeUnit: v }))}
-                options={[{ v: 'sec', l: 'Seconds (s)' }, { v: 'cmin', l: 'cmin (1/100 min)' }, { v: 'mmss', l: 'mm:ss' }]}
+                options={[{ v: 'sec', l: 'Seconds (s)' }, { v: 'cmin', l: 'cmin (1/100 min)' }, { v: 'mmss', l: 'mm:ss' }, { v: 'tmu', l: 'TMU (0.036 s)' }]}
               />
             </div>
             <div className="method-def">
               <div><b>A* Aisle Routing:</b> Shortest orthogonal path around layout obstacles between station/location access sides. 1 grid cell = <code>0.25 m</code> (metric) or <code>0.3048 m / 1 ft</code> (imperial).</div>
               <div><b>Walking Time Conversion:</b> <code>Walk Time (s) = Distance (m) / Walking Speed (m/s)</code> (standard industrial pace: <code>1.2 m/s ≈ 4.3 km/h</code>).</div>
-              <div><b>Time Units:</b> <code>1 cmin = 0.6 s</code> (100 cmin = 1 min). Internal engine always computes in exact IEEE-754 seconds.</div>
+              <div><b>Time Units:</b> <code>1 cmin = 0.6 s</code> (100 cmin = 1 min) · <code>1 TMU = 0.036 s</code> (100,000 TMU = 1 h). Internal engine always computes in exact IEEE-754 seconds.</div>
             </div>
             <div className="method-live">
               <b>Live on project:</b> <b>{spag.totalPerPiece.toFixed(1)} m/pc</b> (≈ <b>{spag.walkSecPerPiece.toFixed(1)} s/pc</b>) · <b>{(spag.perShift / 1000).toFixed(2)} km/shift</b> (≈ <b>{(spag.walkSecPerShift / 60).toFixed(1)} min/shift</b>)
+            </div>
+          </div>
+        </Card>
+
+        {/* 7. Kaizen Costing & Financial ROI Parameters */}
+        <Card title="7. Kaizen Costing & Financial ROI Parameters" id="card-meth-costing">
+          <div className="col" style={{ gap: 10 }}>
+            <div className="row wrap">
+              <label className="field" style={{ width: 120 }}>
+                <span>Currency</span>
+                <select id="sel-costing-currency" value={c.currency} onChange={e => upCosting({ currency: e.target.value })}>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="CHF">CHF</option>
+                  <option value="CAD">CAD ($)</option>
+                  <option value="JPY">JPY (¥)</option>
+                </select>
+              </label>
+              <NumField id="in-labor-rate" label={`Labor rate (${c.currency}/h)`} min={0} max={500} step={1} value={c.laborRatePerHour} onChange={v => upCosting({ laborRatePerHour: v })} width={150} />
+              <NumField id="in-downtime-rate" label={`Machine downtime (${c.currency}/h)`} min={0} max={10000} step={10} value={c.machineDowntimeRatePerHour ?? 120} onChange={v => upCosting({ machineDowntimeRatePerHour: v })} width={175} />
+              <NumField id="in-changeovers-week" label="Changeovers / week" min={0} max={200} step={0.5} value={c.changeoversPerWeek ?? 5} onChange={v => upCosting({ changeoversPerWeek: v })} width={150} />
+            </div>
+            <div className="method-def">
+              <div><b>Direct Labor Savings:</b> <code>(Current Manual − Future Manual) × Annual Demand / 3600 × Labor Rate</code>.</div>
+              <div><b>SMED Downtime Savings:</b> <code>IED Downtime Saved × Changeovers/wk × Working Weeks / 3600 × Downtime Rate</code>.</div>
+              <div><b>Payback Period:</b> <code>Total Enabled CapEx / Annual Savings × 12 months</code>.</div>
+            </div>
+            <div className="method-live">
+              <b>Live Kaizen ROI preview:</b> Annual demand <b>{fmtInt(roi.annualDemandPcs)} pcs/yr</b> · Labor <b>{fmtInt(roi.laborSavingsPerYear)} {c.currency}/yr</b> + SMED <b>{fmtInt(roi.smedSavingsPerYear)} {c.currency}/yr</b> = <b>{fmtInt(roi.totalAnnualSavings)} {c.currency}/yr</b>
+              {roi.totalCapex > 0 ? <> · CapEx <b>{fmtInt(roi.totalCapex)} {c.currency}</b> (payback <b>{roi.paybackMonths.toFixed(1)} mo</b>)</> : null}
             </div>
           </div>
         </Card>

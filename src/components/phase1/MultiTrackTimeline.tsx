@@ -81,7 +81,7 @@ export function MultiTrackTimeline() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; edge: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number } | null>(null);
   const video = project.videos.find(v => v.id === ui.activeVideoId);
-  const duration = Math.max(m.duration, video?.durationSec ?? 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
+  const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
   const visibleOps = useMemo(() => (ui.filterByOperator ? opsForOperator(project, ui.activeOperatorId) : sortedOps(project)), [project, ui.filterByOperator, ui.activeOperatorId]);

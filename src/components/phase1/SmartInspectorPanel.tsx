@@ -5,9 +5,11 @@ import {
   removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch,
 } from '../../state/actions';
 import { Check, NumField } from '../common';
-import { timecode } from '../../engine/timeFormat';
+import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
-import type { BatchMode, Category, FrequencyMode, LocationKind, Operation } from '../../types/domain';
+import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
+import { captureStageSnapshot } from '../../utils/videoSnapshot';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, LocationKind, Operation } from '../../types/domain';
 
 type Tab = 'inspector' | 'operations' | 'setup';
 
@@ -217,9 +219,15 @@ function OperationsTab() {
 
 function OperationEditor({ op }: { op: Operation }) {
   const { project, store } = useStudy();
+  const [showErgo, setShowErgo] = useState(false);
   const up = (patch: Partial<Operation>) => store.commit(p => updateOperation(p, op.id, patch), `op:${op.id}:${Object.keys(patch).join()}`);
   const f = op.frequencyConfig ?? defaultFrequency();
   const upF = (patch: Partial<typeof f>) => up({ frequencyConfig: { ...f, ...patch } });
+  const most = parseBasicMost(op.mostCode ?? '');
+  const reba = computeReba(op.ergo);
+  const rula = computeRula(op.ergo);
+  const upErgo = (patch: Partial<ErgoAssessment>) => up({ ergo: { ...(op.ergo ?? defaultErgoAssessment()), ...patch } });
+
   return (
     <div className="col" style={{ padding: 8, borderTop: '1px solid var(--border)' }}>
       <label className="field">Name<input type="text" value={op.name} onChange={e => up({ name: e.target.value })} /></label>
@@ -236,6 +244,36 @@ function OperationEditor({ op }: { op: Operation }) {
         <label className="field">Batch mode<select value={op.batchMode} onChange={e => up({ batchMode: e.target.value as BatchMode })}><option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option></select></label>
         <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
         <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
+      </div>
+      {op.category !== 'MACHINE' ? (
+        <div className="row wrap">
+          <label className="field">Rating % (override)
+            <input type="number" min={50} max={200} style={{ width: 90 }} value={op.ratingPctOverride ?? ''} placeholder={`${project.methodology?.performanceRatingPct ?? 100}%`}
+              onChange={e => up({ ratingPctOverride: e.target.value === '' ? undefined : Math.min(200, Math.max(50, Number(e.target.value) || 100)) })} />
+          </label>
+          <label className="field">PFD % (override)
+            <input type="number" min={0} max={100} style={{ width: 90 }} value={op.pfdPctOverride ?? ''} placeholder={`${project.methodology?.pfdAllowancePct ?? 0}%`}
+              onChange={e => up({ pfdPctOverride: e.target.value === '' ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} />
+          </label>
+          {op.scope === 'cyclic' ? (
+            <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label="Fixed monument (RPW)" />
+          ) : null}
+        </div>
+      ) : op.scope === 'cyclic' ? (
+        <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label="Fixed monument (RPW)" />
+      ) : null}
+      <div className="col" style={{ background: 'var(--panel-2)', padding: 6, borderRadius: 6, gap: 4 }}>
+        <div className="row wrap">
+          <label className="field grow">Basic MOST sequence (PMTS)
+            <input type="text" className="mono" value={op.mostCode ?? ''} placeholder="e.g. A1 B0 G1 A1 B0 P3 A0" onChange={e => up({ mostCode: e.target.value || undefined })} />
+          </label>
+          {most.valid ? (
+            <button type="button" className="btn sm" style={{ alignSelf: 'flex-end' }}
+              onClick={() => up({ manualLrtOverrideSec: +most.sec.toFixed(2) })}>
+              Apply {most.tmu} TMU ({most.sec.toFixed(2)} s)
+            </button>
+          ) : null}
+        </div>
       </div>
       {op.scope === 'cyclic' && op.category !== 'MACHINE' ? (
         <label className="field">Masked during machine op (parallel work)
@@ -277,6 +315,39 @@ function OperationEditor({ op }: { op: Operation }) {
             {f.mode !== 'per_time_interval' ? <NumField label="Every X pieces" min={1} value={f.piecesInterval} onChange={v => upF({ piecesInterval: v })} /> : <NumField label="Interval (s)" min={1} value={f.timeIntervalSec} onChange={v => upF({ timeIntervalSec: v })} />}
             <label className="field">Manual duration (s)<input type="number" min={0} value={f.manualDurationSec ?? ''} placeholder="from video" onChange={e => upF({ manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
             <label className="field">Trip origin station<select value={f.originStationId ?? ''} onChange={e => upF({ originStationId: e.target.value || undefined })}><option value="">auto</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          </div>
+        </div>
+      ) : null}
+      <div className="row wrap">
+        <button type="button" className="btn sm" onClick={() => setShowErgo(v => !v)}>
+          🦴 Ergonomics {reba.assessed ? `(REBA ${reba.finalScore} · RULA ${rula.finalScore})` : '(Assess)'}
+        </button>
+        <button type="button" className="btn sm" onClick={async () => {
+          const snap = await captureStageSnapshot({ maxWidth: 720, fallbackLabel: op.name, autoBlurFaces: true });
+          if (snap) {
+            up({ sop: { ...(op.sop ?? {}), snapshotDataUrl: snap.dataUrl, snapshotTimeSec: store.media.state.time, facesBlurred: snap.blurredCount > 0 } });
+            store.toast('SOP snapshot saved');
+          }
+        }}>📸 Capture SOP Frame</button>
+      </div>
+      {showErgo ? (
+        <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+          <div className="row wrap">
+            <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.assessed ? reba.finalScore : '—'}</span>
+            <span className="badge" style={{ background: rula.color, color: '#fff', borderColor: rula.color }}>RULA {rula.assessed ? rula.finalScore : '—'}</span>
+            <span className="small muted grow">{reba.assessed ? reba.actionLabel : 'Set posture scores below'}</span>
+            {op.ergo ? <button type="button" className="btn sm ghost" onClick={() => up({ ergo: undefined })}>Clear</button> : null}
+          </div>
+          <div className="row wrap">
+            {([
+              ['trunk', 'Trunk (1-5)', 1, 5], ['neck', 'Neck (1-3)', 1, 3], ['legs', 'Legs (1-4)', 1, 4], ['force', 'Load/Force (0-3)', 0, 3],
+              ['upperArm', 'Upper Arm (1-6)', 1, 6], ['lowerArm', 'Lower Arm (1-2)', 1, 2], ['wrist', 'Wrist (1-3)', 1, 3],
+              ['coupling', 'Coupling (0-3)', 0, 3], ['activity', 'Activity (0-3)', 0, 3],
+            ] as const).map(([key, label, min, max]) => (
+              <NumField key={key} label={label} int min={min} max={max} width={88}
+                value={(op.ergo ?? defaultErgoAssessment())[key]}
+                onChange={v => upErgo({ [key]: v })} />
+            ))}
           </div>
         </div>
       ) : null}

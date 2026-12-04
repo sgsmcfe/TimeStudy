@@ -5,16 +5,17 @@ import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty 
 import { YamazumiChart } from './charts';
 import {
   computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen,
-  generateStaffingScenarios, evaluateScenario, scenarioBarKey, autoBalanceSharedZones,
+  generateStaffingScenarios, evaluateScenario, scenarioBarKey, autoBalanceSharedZones, autoBalanceRpw,
   type YamView, type YamMetric, type YamKpis,
 } from '../../engine/yamazumi';
+import { computeReba, computeYamazumiErgo } from '../../engine/ergonomics';
 import { checkPrecedenceViolations } from '../../engine/pert';
 import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import { uid } from '../../data/defaults';
-import type { KaizenSplit, KaizenState, PdcaAction, PdcaPhase, StaffingScenario } from '../../types/domain';
+import type { KaizenSplit, KaizenState, PdcaAction, PdcaPhase, ProductVariant, StaffingScenario } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
 
@@ -25,6 +26,8 @@ export function YamazumiView() {
   const [metric, setMetric] = useState<YamMetric>('lrt');
   const [off, setOff] = useState(true);
   const [machine, setMachine] = useState<boolean | undefined>(undefined);
+  const [variantMode, setVariantMode] = useState<'weighted' | 'peak' | string>('weighted');
+  const [colorByErgo, setColorByErgo] = useState(false);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
   const [maxOps, setMaxOps] = useState(() => Math.max(4, project.operators.length + 1));
 
@@ -34,9 +37,17 @@ export function YamazumiView() {
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine }, a), [project, view, metric, off, showMachine, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario }, a), [project, view, metric, off, showMachine, activeScenario, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode }, a), [project, view, metric, off, showMachine, variantMode, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode }, a), [project, view, metric, off, showMachine, activeScenario, variantMode, a]);
   const shown = future ? fut : cur;
+  const ergoColors = useMemo(() => {
+    if (!colorByErgo) return undefined;
+    const map: Record<string, string> = {};
+    for (const op of project.operations) map[op.id] = op.ergo ? computeReba(op.ergo).color : '#94a3b8';
+    return map;
+  }, [colorByErgo, project.operations]);
+  const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
+  const hasErgoData = useMemo(() => project.operations.some(o => Boolean(o.ergo)), [project.operations]);
   const takt = computeTakt(project.takt);
   const effectiveTakt = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec;
   const effectiveTarget = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds * (project.takt.targetCyclePct / 100) : takt.targetCycleSec;
@@ -148,6 +159,17 @@ export function YamazumiView() {
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
         <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
+        <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label="🦴 REBA Ergonomics" />
+        {(project.variants?.length ?? 0) > 0 ? (
+          <label className="row small" style={{ gap: 6 }}>
+            <span className="muted">Mix</span>
+            <select id="sel-variant-mode" value={variantMode} onChange={e => setVariantMode(e.target.value)}>
+              <option value="weighted">Weighted Mix</option>
+              <option value="peak">Worst-case Peak</option>
+              {(project.variants ?? []).map(v => <option key={v.id} value={v.id}>{v.code} — {v.name} ({v.mixPct}%)</option>)}
+            </select>
+          </label>
+        ) : null}
         <span className="spacer" />
         <Seg label="State" value={future ? 'future' : 'current'} onChange={v => setK(kz => ({ ...kz, active: v === 'future' }))} options={[{ v: 'current', l: 'Current State' }, { v: 'future', l: 'Kaizen Future State' }]} />
       </div>
@@ -162,11 +184,13 @@ export function YamazumiView() {
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
         actions={activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : undefined}>
         <ChartFrame name={`yamazumi-${view}-${future ? (activeScenario?.id ?? 'future') : 'current'}`}>
-          <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey}
+          <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey} ergoColors={ergoColors}
             onDropOp={future ? (opId, bar) => (activeScenario ? assignOp(opId, bar) : setK(kz => moveOperation(kz, opId, bar))) : undefined}
             onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
         </ChartFrame>
-        <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(244,63,94,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
+        <Legend items={colorByErgo
+          ? [{ label: 'REBA 1–3 Low', color: '#10b981' }, { label: 'REBA 4–7 Med', color: '#f59e0b' }, { label: 'REBA 8–10 High', color: '#f97316' }, { label: 'REBA ≥11 Very High', color: '#ef4444' }, { label: 'Unassessed', color: '#94a3b8' }, { label: 'Takt', color: 'var(--takt)' }]
+          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(244,63,94,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
       </Card>
       {future ? (
         <>
@@ -229,6 +253,7 @@ export function YamazumiView() {
             <div className="row wrap" style={{ marginBottom: 10 }}>
               {!activeScenario ? (
                 <>
+                  <button className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}>⚖ Auto-balance (RPW + PERT)</button>
                   <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}>🕷 Add Water Spider (move all off-cycle tasks)</button>
                   <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
                 </>
@@ -490,6 +515,95 @@ export function YamazumiView() {
           </Card>
         </>
       ) : null}
+      <div style={{ height: 14 }} />
+      <Card title={`Mixed-Model Product Variants (${(project.variants ?? []).length})`} id="variants-panel" actions={
+        <button className="btn sm primary" id="btn-add-variant" onClick={() => store.commit(p => {
+          const list = p.variants ?? [];
+          const n = list.length + 1;
+          const v: ProductVariant = { id: uid('var'), code: `V${n}`, name: `Variant ${n}`, mixPct: list.length === 0 ? 100 : 25, opMultipliers: {} };
+          return { ...p, variants: [...list, v] };
+        })}>＋ Add Variant</button>
+      }>
+        {(project.variants ?? []).length ? (
+          <div className="col" style={{ gap: 10 }}>
+            <div className="tablewrap" style={{ maxHeight: 280 }}>
+              <table className="t" id="table-variants">
+                <thead><tr><th>Code</th><th>Variant Name</th><th className="num">Mix %</th><th>Cyclic Op Multipliers (0=skip, 1=base)</th><th /></tr></thead>
+                <tbody>
+                  {(project.variants ?? []).map(v => (
+                    <tr key={v.id} data-variant-id={v.id}>
+                      <td><input type="text" style={{ width: 64 }} value={v.code} aria-label="Variant code"
+                        onChange={e => store.commit(p => ({ ...p, variants: (p.variants ?? []).map(x => x.id === v.id ? { ...x, code: e.target.value } : x) }))} /></td>
+                      <td><input type="text" style={{ width: 140 }} value={v.name} aria-label="Variant name"
+                        onChange={e => store.commit(p => ({ ...p, variants: (p.variants ?? []).map(x => x.id === v.id ? { ...x, name: e.target.value } : x) }))} /></td>
+                      <td className="num"><input type="number" min={0} max={100} step={5} style={{ width: 68 }} value={v.mixPct} aria-label="Mix %"
+                        onChange={e => store.commit(p => ({ ...p, variants: (p.variants ?? []).map(x => x.id === v.id ? { ...x, mixPct: Math.max(0, Number(e.target.value) || 0) } : x) }))} /></td>
+                      <td>
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          {sortedOps(project).filter(o => o.scope === 'cyclic').map(op => {
+                            const mult = v.opMultipliers?.[op.id] ?? 1;
+                            return (
+                              <label key={op.id} className="row small" style={{ gap: 3, background: 'var(--panel-2)', padding: '2px 6px', borderRadius: 4 }}>
+                                <span>{op.code || op.name}:</span>
+                                <input type="number" min={0} max={5} step={0.1} style={{ width: 52, padding: '1px 3px' }} value={mult}
+                                  aria-label={`${v.code} ${op.name} multiplier`}
+                                  onChange={e => store.commit(p => ({
+                                    ...p,
+                                    variants: (p.variants ?? []).map(x => x.id === v.id ? {
+                                      ...x,
+                                      opMultipliers: { ...(x.opMultipliers ?? {}), [op.id]: Math.max(0, Number(e.target.value) || 0) },
+                                    } : x),
+                                  }))} />
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td>
+                        <button type="button" className="btn sm ghost" aria-label={`Delete variant ${v.code}`}
+                          onClick={() => store.commit(p => ({ ...p, variants: (p.variants ?? []).filter(x => x.id !== v.id) }))}>✕</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>
+              Whisker bars on Yamazumi show each station/operator’s min–max range across variants; use the <b>Mix</b> selector above to toggle between Weighted Mix, Worst-case Peak, or an individual variant.
+            </p>
+          </div>
+        ) : <Empty>Define product variants (e.g. Standard vs Option Pack) with mix % and per-operation time multipliers (<code>0</code> = absent, <code>1.4</code> = +40% work) to analyze mixed-model Yamazumi.</Empty>}
+      </Card>
+
+      {(colorByErgo || hasErgoData) ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card title="REBA Ergonomic Exposure by Operator / Station" id="ergo-exposure-panel" flush>
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="t" id="table-ergo-exposure">
+                <thead><tr><th>Bar</th><th className="num">Assessed Ops</th><th className="num">Time-Weighted REBA</th><th className="num">Peak REBA</th><th className="num">High-Risk Time (REBA ≥ 8)</th><th>Flag</th></tr></thead>
+                <tbody>
+                  {ergoExposure.map(er => (
+                    <tr key={er.barKey}>
+                      <td><b>{er.label}</b></td>
+                      <td className="num">{er.assessedCount}</td>
+                      <td className="num mono">{er.assessedCount > 0 ? er.timeWeightedReba.toFixed(1) : '—'}</td>
+                      <td className="num mono"><b>{er.peakReba > 0 ? er.peakReba : '—'}</b></td>
+                      <td className="num">{er.highRiskSec > 0 ? fmt(er.highRiskSec) : '0s'}</td>
+                      <td>
+                        {er.warning
+                          ? <span className="badge bad">High Risk{er.highRiskOps.length ? `: ${er.highRiskOps.join(', ')}` : ''}</span>
+                          : er.assessedCount > 0 ? <span className="badge good">OK</span> : <span className="badge">Unassessed</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : null}
+
       <div style={{ height: 14 }} />
       <Card title="Bar details" flush>
         <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><thead><tr><th>Bar</th><th className="num">VA</th><th className="num">NNVA</th><th className="num">Muda</th><th className="num">Machine</th><th className="num">Off-cycle</th><th className="num">Variation</th><th className="num">Total</th><th className="num">% of takt</th></tr></thead><tbody>

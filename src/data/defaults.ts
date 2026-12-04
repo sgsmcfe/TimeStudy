@@ -35,6 +35,21 @@ export const defaultMethodology = (): MethodologyConfig => ({
   cvWarningPct: 15,
   walkingSpeedMps: 1.2,
   vsmDefaultPace: 'takt',
+  confidenceLevelPct: 95,
+  targetPrecisionPct: 5,
+});
+export const defaultCosting = () => ({
+  currency: 'EUR',
+  laborRatePerHour: 35,
+  machineDowntimeRatePerHour: 120,
+  changeoversPerWeek: 5,
+});
+export const defaultGovernance = () => ({
+  status: 'draft' as const,
+  version: '1.0',
+  author: '',
+  reviewer: '',
+  effectiveDate: '',
 });
 export const defaultKaizen = (): KaizenState => ({ active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {} });
 export const defaultLayout = (): ShopfloorLayout => ({ unitSystem: 'metric_25cm', gridCols: 60, gridRows: 40, blocks: [] });

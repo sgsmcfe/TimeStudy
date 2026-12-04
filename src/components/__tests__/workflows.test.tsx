@@ -423,4 +423,49 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(ok).toBe(true);
     expect(store.state.project.operations.length).toBeGreaterThan(10);
   });
+
+  it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch, SOP/SWS, SMED/ROI, RPW+REBA+Variants, and Study Diff', () => {
+    const { store, container } = mountApp();
+
+    // TMU time unit switch in sidebar
+    fireEvent.click(container.querySelector('#unit-tmu')!);
+    expect(store.state.project.timeUnit).toBe('tmu');
+
+    // Live Stopwatch Gemba mode in Phase 1
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
+    expect(store.state.project.videos.some(v => v.isLiveStopwatch)).toBe(true);
+
+    // SOP & SWS view + Governance update
+    fireEvent.click(container.querySelector('#nav-sop')!);
+    expect(container.querySelector('#view-sop')).not.toBeNull();
+    fireEvent.change(container.querySelector('#sel-gov-status')!, { target: { value: 'approved' } });
+    expect(store.state.project.governance?.status).toBe('approved');
+    fireEvent.click(screen.getByRole('button', { name: /Standardized Work Sheet/ }));
+    expect(container.querySelector('#sws-sheet')).not.toBeNull();
+
+    // SMED & Financial ROI view + Add Changeover Task
+    fireEvent.click(container.querySelector('#nav-smed')!);
+    expect(container.querySelector('#view-smed')).not.toBeNull();
+    const ops0 = store.state.project.operations.length;
+    fireEvent.click(container.querySelector('#btn-add-smed-task')!);
+    expect(store.state.project.operations.length).toBe(ops0 + 1);
+    expect(container.querySelector('#table-smed')).not.toBeNull();
+
+    // Yamazumi: REBA coloring, Variants, and Auto-balance RPW
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(container.querySelector('#chk-yam-ergo')!);
+    expect(container.querySelector('#table-ergo-exposure')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-add-variant')!);
+    expect(container.querySelector('#sel-variant-mode')).not.toBeNull();
+    fireEvent.click(screen.getByText('Kaizen Future State'));
+    fireEvent.click(container.querySelector('#btn-autobalance-rpw')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+
+    // Exports & Study Diff comparator
+    fireEvent.click(container.querySelector('#nav-exports')!);
+    fireEvent.click(container.querySelector('#btn-diff-sim')!);
+    expect(container.querySelector('#table-study-diff')).not.toBeNull();
+    expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
+  });
 });

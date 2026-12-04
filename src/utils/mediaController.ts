@@ -12,6 +12,7 @@ export class MediaController {
   private el: HTMLVideoElement | null = null;
   private raf = 0;
   private last = 0;
+  private live = false;
   private snapshot: MediaState = this.s;
   constructor(private now: () => number = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())) {}
 
@@ -21,8 +22,15 @@ export class MediaController {
   private emit() { this.snapshot = { ...this.s }; this.subs.forEach(f => f()); }
 
   get isVirtual() { return !this.el; }
+  get isLive() { return this.live; }
 
-  setDuration(d: number) { this.s.duration = Number.isFinite(d) && d > 0 ? d : 0; this.s.ready = this.s.duration > 0 || !!this.el; this.s.time = Math.min(this.s.time, this.s.duration || this.s.time); this.emit(); }
+  setLive(live: boolean) {
+    this.live = live;
+    this.s.ready = live || this.s.duration > 0 || !!this.el;
+    this.emit();
+  }
+
+  setDuration(d: number) { this.s.duration = Number.isFinite(d) && d > 0 ? d : 0; this.s.ready = this.live || this.s.duration > 0 || !!this.el; this.s.time = Math.min(this.s.time, this.s.duration || this.s.time); this.emit(); }
 
   attach(el: HTMLVideoElement | null) {
     if (this.el === el) return;
