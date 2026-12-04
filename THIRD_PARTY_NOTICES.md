@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-TimeStudy (`GPL-3.0-or-later`, Copyright © 2026 Simon Guimas) bundles the following open-source runtime dependencies in its production distribution. All runtime dependencies are permissively licensed (MIT or Apache-2.0) and compatible with GNU GPL v3.0+.
+TimeStudy (`PolyForm Shield License 1.0.0`, Copyright © 2026 Simon Guimas) bundles the following open-source runtime dependencies in its production distribution. All runtime dependencies are permissively licensed (MIT or Apache-2.0).
 
 ---
 

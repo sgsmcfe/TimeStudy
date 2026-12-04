@@ -2,7 +2,7 @@ Documentation License — Creative Commons Attribution-NonCommercial-ShareAlike 
 
 Copyright (C) 2026 Simon Guimas
 
-All documentation files in this `docs/` directory (including `MEMOIRE_TECHNIQUE.md`, `FORMULAS_AND_LEAN_METHODOLOGY.md`, `USER_GUIDE.md`, `ARCHITECTURE.md`, and any accompanying diagrams or methodological texts) are licensed under the:
+All documentation files in this `docs/` directory (including `MEMOIRE_TECHNIQUE.md`, `BENCHMARK_ET_ROADMAP.md`, `FORMULAS_AND_LEAN_METHODOLOGY.md`, `USER_GUIDE.md`, `ARCHITECTURE.md`, and any accompanying diagrams or methodological texts) are licensed under the:
 
   Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)
 
@@ -25,7 +25,7 @@ Human-readable summary:
 
 Scope Note:
 This license applies solely to the documentation in `docs/`.
-The TimeStudy software source code (outside `docs/`) is licensed separately under the GNU General Public License v3.0 or later (GPL-3.0-or-later); see the root `LICENSE` file.
+The TimeStudy software source code (outside `docs/`) is licensed separately under the PolyForm Shield License 1.0.0 (Source-Available, non-competing use); see the root `LICENSE` and `NOTICE` files.
 
 Commercial Licensing:
 For commercial use of this documentation (e.g., corporate training programs or consulting materials), please contact Simon Guimas via GitHub (https://github.com/sgsmcfe) or LinkedIn (https://fr.linkedin.com/in/simon-guimas).

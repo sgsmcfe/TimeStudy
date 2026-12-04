@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Simon Guimas
+// License: PolyForm Shield License 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0)
+// Required Notice: Copyright (C) 2026 Simon Guimas (https://github.com/sgsmcfe/TimeStudy)
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

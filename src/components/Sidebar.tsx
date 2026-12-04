@@ -61,7 +61,7 @@ export function Sidebar() {
         <div className="side-legal label">
           <span>© 2026 Simon Guimas</span>
           <span aria-hidden>·</span>
-          <a href="https://github.com/sgsmcfe/TimeStudy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="GNU General Public License v3.0 or later">GPL-3.0</a>
+          <a href="https://github.com/sgsmcfe/TimeStudy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="PolyForm Shield License 1.0.0 — Source-Available (non-competing use)">License</a>
           <span aria-hidden>·</span>
           <a href="https://github.com/sgsmcfe/TimeStudy" target="_blank" rel="noopener noreferrer" title="TimeStudy source code on GitHub">Source</a>
         </div>
