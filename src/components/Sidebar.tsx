@@ -58,6 +58,13 @@ export function Sidebar() {
           <span className="spacer" />
           <button className="btn sm" id="btn-theme" aria-label="Toggle dark mode" onClick={() => store.setPrefs({ theme: ui.prefs.theme === 'dark' ? 'light' : 'dark' })}>{ui.prefs.theme === 'dark' ? '☀' : '🌙'}</button>
         </div>
+        <div className="side-legal label">
+          <span>© 2026 Simon Guimas</span>
+          <span aria-hidden>·</span>
+          <a href="https://github.com/sgsmcfe/TimeStudy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="GNU General Public License v3.0 or later">GPL-3.0</a>
+          <span aria-hidden>·</span>
+          <a href="https://github.com/sgsmcfe/TimeStudy" target="_blank" rel="noopener noreferrer" title="TimeStudy source code on GitHub">Source</a>
+        </div>
       </div>
     </aside>
   );

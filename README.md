@@ -107,3 +107,21 @@ npm run verify:all     # typecheck + test + build
 - [**User Guide**](docs/USER_GUIDE.md) — Step-by-step operational handbook for shop-floor time studies.
 - [**Formulas & Lean Methodology**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Exact equations for LRT, Muda conservation, Yamazumi, A\* Spaghetti, Little's Law VSM, and Shift Capacity.
 - [**Architecture & Testing**](docs/ARCHITECTURE.md) — Codebase design, JSON sanitizer, persistence architecture, 5-layer testing, and V2 extension roadmap.
+
+---
+
+## License
+
+Copyright © 2026 **Simon Guimas**
+
+- **Software source code** (`src/`, `scripts/`, and build configuration): licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
+  - You are free to use, run (including locally or on an internal factory intranet such as IIS/SharePoint), study, and modify TimeStudy.
+  - Any redistribution of modified versions or derivative works must also be released under `GPL-3.0-or-later` with its corresponding source code.
+- **Documentation** (`docs/`, including the *Mémoire Technique*, Lean methodology reference, and User Guide): licensed under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (`CC BY-NC-SA 4.0`)** — see [`docs/LICENSE`](docs/LICENSE).
+- **Third-party dependencies**: runtime attributions (`React` MIT, `xlsx` / SheetJS Apache-2.0) are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+### Commercial Licensing
+If you wish to integrate TimeStudy into a proprietary/closed-source product, obtain an exception to the GPLv3 copyleft requirements, or use the documentation in commercial training or consulting engagements, a commercial license is available upon request:
+- **GitHub**: [github.com/sgsmcfe](https://github.com/sgsmcfe)
+- **LinkedIn**: [fr.linkedin.com/in/simon-guimas](https://fr.linkedin.com/in/simon-guimas)
+

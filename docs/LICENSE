@@ -1,0 +1,31 @@
+Documentation License — Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+
+Copyright (C) 2026 Simon Guimas
+
+All documentation files in this `docs/` directory (including `MEMOIRE_TECHNIQUE.md`, `FORMULAS_AND_LEAN_METHODOLOGY.md`, `USER_GUIDE.md`, `ARCHITECTURE.md`, and any accompanying diagrams or methodological texts) are licensed under the:
+
+  Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)
+
+You are free to:
+- Share — copy and redistribute the material in any medium or format
+- Adapt — remix, transform, and build upon the material
+
+Under the following terms:
+- Attribution — You must give appropriate credit to Simon Guimas, provide a link to the license, and indicate if changes were made.
+- NonCommercial — You may not use the material for commercial purposes (including paid training courses, consulting deliverables, or commercial publications) without prior written permission.
+- ShareAlike — If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+
+Full legal code:
+  https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+Human-readable summary:
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+---
+
+Scope Note:
+This license applies solely to the documentation in `docs/`.
+The TimeStudy software source code (outside `docs/`) is licensed separately under the GNU General Public License v3.0 or later (GPL-3.0-or-later); see the root `LICENSE` file.
+
+Commercial Licensing:
+For commercial use of this documentation (e.g., corporate training programs or consulting materials), please contact Simon Guimas via GitHub (https://github.com/sgsmcfe) or LinkedIn (https://fr.linkedin.com/in/simon-guimas).
