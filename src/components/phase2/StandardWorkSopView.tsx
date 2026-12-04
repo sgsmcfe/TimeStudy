@@ -1,26 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ChangeEvent, type PointerEvent } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, CAT_COLOR, Empty, Kpi, Seg, pageTitle } from '../common';
-import { defaultGovernance } from '../../data/defaults';
+import { defaultGovernance, uid } from '../../data/defaults';
 import { computeTakt } from '../../engine/capacity';
 import { computeOpKaizen } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeReba } from '../../engine/ergonomics';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { sortedOps, updateOperation } from '../../state/actions';
-import { captureStageSnapshot } from '../../utils/videoSnapshot';
+import { captureOperationSnapshot, readImageFileSnapshot } from '../../utils/videoSnapshot';
 import { blurSnapshotDataUrl } from '../../utils/privacyBlur';
 import { printReport } from '../../export/imageExport';
-import type { OperationSopStep, StudyGovernance } from '../../types/domain';
+import type { Observation, Operation, OperationSopStep, SopAnnotation, StudyGovernance } from '../../types/domain';
 
 export function StandardWorkSopView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis();
   const fmt = useFmt();
   const [docMode, setDocMode] = useState<'sop' | 'sws'>('sop');
   const [groupBy, setGroupBy] = useState<'station' | 'operator'>('station');
   const [filterId, setFilterId] = useState<string>('all');
+  const [toolMode, setToolMode] = useState<{ opId: string; mode: 'blur' | 'callout' } | null>(null);
+  const [blurDrag, setBlurDrag] = useState<{ opId: string; x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   const sim = project.kaizen.active;
   const gov: StudyGovernance = { ...defaultGovernance(), ...(project.governance ?? {}) };
@@ -67,21 +69,97 @@ export function StandardWorkSopView() {
   const totalStepTime = steps.reduce((s, x) => s + x.dur, 0);
   const documentedCount = steps.filter(s => !!(s.op.sop?.keyPoints || s.op.sop?.snapshotDataUrl)).length;
 
-  const captureForOp = async (opId: string, label: string, snapSec?: number) => {
-    const res = await captureStageSnapshot({ maxWidth: 720, fallbackLabel: label, autoBlurFaces: true });
+  const captureForOp = async (op: Operation, label: string, obs?: Observation) => {
+    const res = await captureOperationSnapshot(project, ui.videoUrls, op, obs, {
+      maxWidth: 720,
+      fallbackLabel: label,
+      autoBlurFaces: true,
+    });
     if (!res) { store.toast('Unable to capture frame in this browser'); return; }
-    upSop(opId, { snapshotDataUrl: res.dataUrl, snapshotTimeSec: snapSec, facesBlurred: res.blurredCount > 0 });
-    store.toast(res.blurredCount > 0 ? `SOP frame captured (${res.blurredCount} face(s) blurred)` : 'SOP frame captured');
+    upSop(op.id, { snapshotDataUrl: res.dataUrl, snapshotTimeSec: obs?.startSec, facesBlurred: res.blurredCount > 0 });
+    const srcLabel = res.source === 'video' ? 'video frame' : res.source === 'synthetic' ? 'stage preview' : 'shop-floor diagram';
+    store.toast(res.blurredCount > 0 ? `SOP ${srcLabel} captured (${res.blurredCount} face(s) blurred)` : `SOP ${srcLabel} captured`);
   };
 
-  const applyZoneBlur = async (opId: string, dataUrl?: string) => {
+  const uploadForOp = async (opId: string, e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await readImageFileSnapshot(file, { maxWidth: 720, autoBlurFaces: true });
+    if (!res) { store.toast('Unable to load selected image'); return; }
+    upSop(opId, { snapshotDataUrl: res.dataUrl, snapshotTimeSec: undefined, facesBlurred: res.blurredCount > 0 });
+    store.toast(res.blurredCount > 0 ? `Photo uploaded (${res.blurredCount} face(s) blurred)` : 'SOP photo uploaded');
+  };
+
+  const applyZoneBlur = async (opId: string, dataUrl?: string, region = { x: 0.34, y: 0.05, w: 0.32, h: 0.32 }) => {
     if (!dataUrl) return;
     const res = await blurSnapshotDataUrl(dataUrl, {
-      autoDetectFaces: true,
-      regions: [{ x: 0.34, y: 0.05, w: 0.32, h: 0.32 }],
+      autoDetectFaces: region.x === 0.34 && region.y === 0.05,
+      regions: [region],
     });
     upSop(opId, { snapshotDataUrl: res.dataUrl, facesBlurred: true });
     store.toast('Privacy mosaic blur permanently applied');
+  };
+
+  const relPos = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / w)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / h)),
+    };
+  };
+
+  const handleImagePointerDown = (opId: string, e: PointerEvent<HTMLDivElement>) => {
+    if (toolMode?.opId !== opId) return;
+    const p = relPos(e);
+    if (toolMode.mode === 'blur') {
+      setBlurDrag({ opId, x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    } else if (toolMode.mode === 'callout') {
+      const op = project.operations.find(x => x.id === opId);
+      const prev = op?.sop?.annotations ?? [];
+      const next: SopAnnotation = {
+        id: uid('ann'),
+        kind: 'badge',
+        x: +p.x.toFixed(3),
+        y: +p.y.toFixed(3),
+        text: '',
+        color: '#ef4444',
+      };
+      upSop(opId, { annotations: [...prev, next] });
+      store.toast(`Added callout #${prev.length + 1}`);
+    }
+  };
+
+  const handleImagePointerMove = (opId: string, e: PointerEvent<HTMLDivElement>) => {
+    if (!blurDrag || blurDrag.opId !== opId) return;
+    const p = relPos(e);
+    setBlurDrag(d => (d ? { ...d, x1: p.x, y1: p.y } : null));
+  };
+
+  const handleImagePointerUp = async (opId: string, dataUrl: string | undefined, e: PointerEvent<HTMLDivElement>) => {
+    if (!blurDrag || blurDrag.opId !== opId) return;
+    const p = relPos(e);
+    const x = Math.min(blurDrag.x0, p.x);
+    const y = Math.min(blurDrag.y0, p.y);
+    const w = Math.abs(p.x - blurDrag.x0);
+    const h = Math.abs(p.y - blurDrag.y0);
+    setBlurDrag(null);
+    if (w >= 0.03 && h >= 0.03 && dataUrl) {
+      await applyZoneBlur(opId, dataUrl, { x, y, w, h });
+      setToolMode(null);
+    }
+  };
+
+  const updateAnnotationText = (opId: string, annId: string, text: string) => {
+    const prev = project.operations.find(x => x.id === opId)?.sop?.annotations ?? [];
+    upSop(opId, { annotations: prev.map(a => (a.id === annId ? { ...a, text } : a)) });
+  };
+
+  const removeAnnotation = (opId: string, annId: string) => {
+    const prev = project.operations.find(x => x.id === opId)?.sop?.annotations ?? [];
+    upSop(opId, { annotations: prev.filter(a => a.id !== annId) });
   };
 
   return (
@@ -162,19 +240,104 @@ export function StandardWorkSopView() {
                   {obs ? (
                     <button type="button" className="btn sm no-print" onClick={() => store.setPip({ videoId: obs.videoId, startSec: obs.startSec, endSec: obs.endSec, obsId: obs.id })}>▶ Clip</button>
                   ) : null}
-                  <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op.id, `${seq}. ${op.name}`, obs?.startSec)}>📸 Capture frame</button>
+                  <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}>📸 Capture frame</button>
+                  <label className="btn sm no-print" style={{ cursor: 'pointer' }}>
+                    📁 Upload photo
+                    <input type="file" accept="image/*" hidden data-sop-upload={op.id} onChange={e => void uploadForOp(op.id, e)} />
+                  </label>
                   {sop.snapshotDataUrl ? (
                     <button type="button" className="btn sm no-print" data-sop-blur={op.id} onClick={() => void applyZoneBlur(op.id, sop.snapshotDataUrl)}>🕶 Blur zone</button>
                   ) : null}
+                  <button type="button" className="btn sm ghost no-print" data-sop-pdca={op.id}
+                    onClick={() => store.addPdcaAction({ title: `Standardize "${op.name}" SOP & Key Points`, source: 'sop', operationIds: [op.id], reductionMode: 'pct', reductionValue: 5 })}>+ PDCA</button>
                 </div>
               }>
                 <div className="row wrap" style={{ alignItems: 'flex-start', gap: 16 }}>
-                  <div style={{ width: 250, flex: '0 0 auto' }}>
+                  <div style={{ width: 268, flex: '0 0 auto' }}>
                     {sop.snapshotDataUrl ? (
-                      <img src={sop.snapshotDataUrl} alt={`SOP step ${op.name}`} style={{ width: '100%', borderRadius: 6, border: '1px solid var(--border)', display: 'block' }} />
+                      <>
+                        <div className="row wrap no-print" style={{ gap: 4, marginBottom: 6 }}>
+                          <button type="button" className={`btn sm ${toolMode?.opId === op.id && toolMode.mode === 'blur' ? 'primary' : ''}`}
+                            data-sop-blur-mode={op.id}
+                            onClick={() => setToolMode(m => (m?.opId === op.id && m.mode === 'blur' ? null : { opId: op.id, mode: 'blur' }))}>
+                            {toolMode?.opId === op.id && toolMode.mode === 'blur' ? '✔ Drag on photo…' : '▦ Drag Blur'}
+                          </button>
+                          <button type="button" className={`btn sm ${toolMode?.opId === op.id && toolMode.mode === 'callout' ? 'primary' : ''}`}
+                            data-sop-annot-mode={op.id}
+                            onClick={() => setToolMode(m => (m?.opId === op.id && m.mode === 'callout' ? null : { opId: op.id, mode: 'callout' }))}>
+                            {toolMode?.opId === op.id && toolMode.mode === 'callout' ? '✔ Click photo…' : '📍 Callout'}
+                          </button>
+                          <button type="button" className="btn sm ghost" title="Clear photo" onClick={() => upSop(op.id, { snapshotDataUrl: undefined, snapshotTimeSec: undefined, facesBlurred: false, annotations: [] })}>✕</button>
+                        </div>
+                        <div
+                          onPointerDown={e => handleImagePointerDown(op.id, e)}
+                          onPointerMove={e => handleImagePointerMove(op.id, e)}
+                          onPointerUp={e => void handleImagePointerUp(op.id, sop.snapshotDataUrl, e)}
+                          style={{
+                            position: 'relative',
+                            cursor: toolMode?.opId === op.id ? 'crosshair' : 'default',
+                            userSelect: 'none',
+                            borderRadius: 6,
+                            overflow: 'hidden',
+                            border: '1px solid var(--border)',
+                          }}>
+                          <img src={sop.snapshotDataUrl} alt={`SOP step ${op.name}`} draggable={false} style={{ width: '100%', display: 'block' }} />
+                          {(sop.annotations ?? []).map((ann, idx) => (
+                            <span key={ann.id}
+                              title={ann.text || `Point #${idx + 1}`}
+                              style={{
+                                position: 'absolute',
+                                left: `${ann.x * 100}%`,
+                                top: `${ann.y * 100}%`,
+                                transform: 'translate(-50%, -50%)',
+                                background: ann.color || '#ef4444',
+                                color: '#fff',
+                                borderRadius: '999px',
+                                minWidth: 20,
+                                height: 20,
+                                padding: '0 5px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                border: '2px solid #fff',
+                                boxShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                                pointerEvents: 'none',
+                              }}>{idx + 1}</span>
+                          ))}
+                          {blurDrag && blurDrag.opId === op.id ? (
+                            <div style={{
+                              position: 'absolute',
+                              left: `${Math.min(blurDrag.x0, blurDrag.x1) * 100}%`,
+                              top: `${Math.min(blurDrag.y0, blurDrag.y1) * 100}%`,
+                              width: `${Math.abs(blurDrag.x1 - blurDrag.x0) * 100}%`,
+                              height: `${Math.abs(blurDrag.y1 - blurDrag.y0) * 100}%`,
+                              border: '2px dashed #38bdf8',
+                              background: 'rgba(56, 189, 248, 0.25)',
+                              pointerEvents: 'none',
+                            }} />
+                          ) : null}
+                        </div>
+                        {(sop.annotations ?? []).length > 0 ? (
+                          <div className="col" style={{ gap: 4, marginTop: 6 }}>
+                            {(sop.annotations ?? []).map((ann, idx) => (
+                              <div key={ann.id} className="row" style={{ gap: 4 }}>
+                                <span className="badge" style={{ background: ann.color || '#ef4444', color: '#fff', borderColor: 'transparent' }}>{idx + 1}</span>
+                                <input type="text" className="grow" style={{ fontSize: 11, padding: '2px 6px' }}
+                                  aria-label={`Callout ${idx + 1} ${op.name}`}
+                                  value={ann.text ?? ''} placeholder="Key check / torque cue..."
+                                  onChange={e => updateAnnotationText(op.id, ann.id, e.target.value)} />
+                                <button type="button" className="btn sm ghost no-print" aria-label={`Remove callout ${idx + 1}`}
+                                  onClick={() => removeAnnotation(op.id, ann.id)}>✕</button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </>
                     ) : (
                       <div style={{ width: '100%', aspectRatio: '16/9', borderRadius: 6, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', color: 'var(--text-3)', fontSize: 12, padding: 10, textAlign: 'center' }}>
-                        No photo yet — click <b>📸 Capture frame</b>
+                        No photo yet — click <b>📸 Capture frame</b> or <b>📁 Upload photo</b>
                       </div>
                     )}
                     {sop.snapshotTimeSec !== undefined ? (

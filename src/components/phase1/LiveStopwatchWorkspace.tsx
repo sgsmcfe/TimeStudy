@@ -1,0 +1,265 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMedia, useStudy } from '../../state/StudyContext';
+import { sortedOps, opsForOperator } from '../../state/actions';
+import { analyze, referenceBaseSec } from '../../engine/statistics';
+import { computeTakt } from '../../engine/capacity';
+import { formatTime, timecode } from '../../engine/timeFormat';
+import { CAT_COLOR, Check } from '../common';
+import { ContextBar } from './MultiTrackTimeline';
+import { QuickJumpPalette } from './QuickCaptureBar';
+import { SmartInspectorPanel } from './SmartInspectorPanel';
+import { handleHotkey } from './Phase1Workspace';
+
+export function LiveStopwatchWorkspace() {
+  const { project, ui, store } = useStudy();
+  const m = useMedia();
+  const [showAllOps, setShowAllOps] = useState(true);
+  const [sideTab, setSideTab] = useState<'laps' | 'setup'>('laps');
+  const [newOpName, setNewOpName] = useState('');
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (handleHotkey(store, e)) e.preventDefault(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [store]);
+
+  useEffect(() => {
+    if (!project.videos.some(v => v.id === ui.activeVideoId && v.isLiveStopwatch)) {
+      store.ensureLiveSession();
+    }
+  }, [project.videos, ui.activeVideoId, store]);
+
+  const analysis = useMemo(() => analyze(project), [project]);
+  const takt = useMemo(() => computeTakt(project.takt), [project.takt]);
+  const fmt = (s: number) => formatTime(s, project.timeUnit, 1);
+
+  const liveSessions = project.videos.filter(v => v.isLiveStopwatch);
+  const activeSession = liveSessions.find(v => v.id === ui.activeVideoId) ?? liveSessions[0];
+  const activeOp = project.operators.find(o => o.id === ui.activeOperatorId);
+  const openCap = store.getActiveOperatorCapture();
+  const openOp = openCap ? project.operations.find(o => o.id === openCap.operationId) : undefined;
+  const nextOp = store.getNextOpForActiveOperator();
+  const elapsed = openCap ? Math.max(0, m.time - openCap.startSec) : 0;
+
+  const ops = useMemo(() => {
+    if (!showAllOps && ui.activeOperatorId) return opsForOperator(project, ui.activeOperatorId);
+    return sortedOps(project);
+  }, [project, showAllOps, ui.activeOperatorId]);
+
+  const sessionObs = useMemo(
+    () => project.observations.filter(o => activeSession && o.videoId === activeSession.id).slice().reverse(),
+    [project.observations, activeSession],
+  );
+  const completedCycles = useMemo(() => {
+    const s = new Set<number>();
+    for (const o of sessionObs) if (o.cycleIndex !== undefined) s.add(o.cycleIndex);
+    return s.size || (sessionObs.length > 0 ? 1 : 0);
+  }, [sessionObs]);
+
+  const resetLiveClock = () => {
+    store.cancelCaptures();
+    store.media.pause();
+    store.media.seek(0);
+    store.toast('Stopwatch clock reset to 00:00.0 (recorded laps kept)');
+  };
+
+  const addLiveOp = () => {
+    if (!newOpName.trim()) return;
+    store.quickAddOperation(newOpName.trim(), { startNow: false });
+    setNewOpName('');
+  };
+
+  return (
+    <div id="view-live" className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
+      {/* Top Bar: explicit Video vs Live switcher + Live session selector */}
+      <div className="row wrap" style={{ padding: '6px 12px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
+        <div className="seg" role="group" aria-label="Capture mode" id="capture-mode-switch">
+          <button type="button" id="btn-switch-video" onClick={() => store.setView('phase1')}>🎬 Video Mode</button>
+          <button type="button" id="btn-switch-live-on" className="on">⏱ Live Stopwatch Mode</button>
+        </div>
+        <label className="row small" style={{ gap: 6 }}>
+          <span className="muted">Session</span>
+          <select id="sel-live-session" value={activeSession?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })}>
+            {liveSessions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn sm" id="btn-new-live-session" onClick={() => store.createNewLiveSession()}>＋ New Session</button>
+        <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock}>↺ Reset Clock</button>
+        <span className="spacer" />
+        <button type="button" className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button type="button" className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)">↷ Redo</button>
+      </div>
+
+      <ContextBar />
+
+      {/* Main Standalone Live Gemba Body */}
+      <div className="live-shell">
+        <div className="live-main">
+          {/* Hero Chronometer Stage */}
+          <div className="live-stage" id="live-stopwatch-stage">
+            <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <span className="badge" style={{ background: m.playing ? 'rgba(16,185,129,.22)' : 'rgba(148,163,184,.2)', color: m.playing ? '#6ee7b7' : '#cbd5e1', borderColor: m.playing ? '#059669' : '#475569' }}>
+                  ⏱ LIVE GEMBA STOPWATCH {m.playing ? '· RUNNING' : '· PAUSED'}
+                </span>
+                <div className="mono" id="live-clock-display" style={{ fontSize: 44, fontWeight: 700, letterSpacing: 1, marginTop: 4 }}>{timecode(m.time)}</div>
+              </div>
+              <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="badge" style={{ background: '#1e293b', color: '#e2e8f0', borderColor: '#334155' }}>
+                    Operator: <b>{activeOp?.name ?? '—'}</b>
+                  </span>
+                  <span className="badge" style={{ background: '#1e293b', color: '#e2e8f0', borderColor: '#334155' }}>
+                    Laps: <b>{sessionObs.length}</b> · Cycles: <b>{completedCycles}</b>
+                  </span>
+                  {takt.taktSec > 0 ? (
+                    <span className="badge" style={{ background: '#1e293b', color: '#fda4af', borderColor: '#475569' }}>
+                      Takt: <b>{fmt(takt.taktSec)}</b>
+                    </span>
+                  ) : null}
+                </div>
+                {openOp ? (
+                  <div className="row" style={{ marginTop: 6, background: 'rgba(244,63,94,.18)', border: '1px solid rgba(244,63,94,.45)', padding: '5px 12px', borderRadius: 8 }}>
+                    <span className="rec-dot" />
+                    <span style={{ color: '#fecdd3' }}>Recording: <b>{openOp.name}</b></span>
+                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{elapsed.toFixed(1)} s</span>
+                  </div>
+                ) : (
+                  <span className="small" style={{ color: '#94a3b8', marginTop: 6 }}>Ready — press Enter, click Start, or tap any operation card below</span>
+                )}
+              </div>
+            </div>
+
+            <div className="row wrap" style={{ marginTop: 10 }}>
+              <button type="button" className="btn primary" id="btn-live-next" onClick={() => store.advanceOperatorStep()}>
+                {openOp ? `⏭ Next: ${nextOp?.name ?? 'Loop'} (Enter)` : `▶ Start: ${nextOp?.name ?? 'First Step'} (Enter)`}
+              </button>
+              <button type="button" className="btn" id="btn-live-stop" disabled={!openCap} onClick={() => store.stopActiveOperatorCapture()}>
+                ■ Stop Step (S)
+              </button>
+              <button type="button" className="btn" id="btn-live-pause" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
+                {m.playing ? '❚❚ Pause Clock (Space)' : '▶ Resume Clock (Space)'}
+              </button>
+              <button type="button" className="btn" id="btn-live-jump" onClick={() => store.setUiFlag({ jumpOpen: true })}>
+                🔍 Jump Op (/)
+              </button>
+            </div>
+          </div>
+
+          {/* Tactile Operation Cards */}
+          <div className="card" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <header>
+              <b>Operation Pad ({ops.length})</b>
+              <button type="button" className={`chip ${!showAllOps ? 'on' : ''}`} onClick={() => setShowAllOps(v => !v)}>
+                {showAllOps ? 'Showing all ops (incl. off-cycle / SMED)' : `Filtered: ${activeOp?.code ?? 'active op'}`}
+              </button>
+              <span className="spacer" />
+              <input type="text" id="live-new-op-input" placeholder="＋ Add step…" style={{ width: 145 }} value={newOpName}
+                onChange={e => setNewOpName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLiveOp(); } }} />
+              <button type="button" className="btn sm" id="btn-live-add-op" onClick={addLiveOp}>Add</button>
+            </header>
+            <div className="body" style={{ overflow: 'auto', flex: 1 }}>
+              <div className="live-op-grid" id="live-op-grid">
+                {ops.map((op, idx) => {
+                  const st = analysis.ops[op.id];
+                  const offSt = analysis.offCycle[op.id];
+                  const recCap = ui.openCaptures[op.id];
+                  const rec = !!recCap;
+                  const stdSec = op.scope === 'off_cycle' ? (offSt?.rawSec ?? 0) : referenceBaseSec(st, op, project.methodology);
+                  const catKey = op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category;
+                  const station = project.stations.find(s => s.id === op.defaultStationId);
+                  return (
+                    <button key={op.id} type="button" data-live-op={op.id}
+                      className={`live-op-card ${rec ? 'rec' : ''}`}
+                      style={{ borderLeft: `4px solid ${CAT_COLOR[catKey] ?? '#64748b'}` }}
+                      onClick={() => store.toggleCapture(op.id)}>
+                      <div className="row" style={{ width: '100%' }}>
+                        {idx < 9 ? <span className="badge mono">{idx + 1}</span> : null}
+                        <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>
+                          {op.scope === 'off_cycle' ? (op.smedType ? `SMED ${op.smedType.toUpperCase()}` : 'OFF') : op.category}
+                        </span>
+                        {station ? <span className="small faint">{station.code}</span> : null}
+                        <span className="spacer" />
+                        {rec ? (
+                          <span className="badge bad mono">{Math.max(0, m.time - recCap.startSec).toFixed(1)}s</span>
+                        ) : st ? (
+                          <span className={`badge ${st.sampleSufficient ? 'good' : 'warn'}`} title="Observed / Student required sample size">
+                            N {st.n}/{st.requiredN}
+                          </span>
+                        ) : (
+                          <span className="badge">N 0</span>
+                        )}
+                      </div>
+                      <div style={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                        {op.name}
+                      </div>
+                      <div className="row small muted" style={{ width: '100%' }}>
+                        <span>{op.scope === 'off_cycle' ? 'Raw:' : 'Std:'} <b className="mono">{stdSec > 0 ? fmt(stdSec) : '—'}</b></span>
+                        <span className="spacer" />
+                        {st && st.n >= 2 ? <span>Mean {fmt(st.mean)}</span> : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {ops.length === 0 ? <p className="empty">No operations defined yet — type a step name above to start timing live.</p> : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Panel: Live Lap Feed + Full Operations/Setup Editor */}
+        <div className="live-side card">
+          <div className="tabs">
+            <button type="button" className={sideTab === 'laps' ? 'on' : ''} onClick={() => setSideTab('laps')}>Lap Feed ({sessionObs.length})</button>
+            <button type="button" className={sideTab === 'setup' ? 'on' : ''} onClick={() => setSideTab('setup')}>Operations &amp; Setup</button>
+          </div>
+          {sideTab === 'laps' ? (
+            <div className="col" style={{ padding: 10, overflow: 'auto', flex: 1, gap: 8 }} id="live-laps-feed">
+              {sessionObs.length === 0 ? (
+                <p className="muted small" style={{ padding: 12 }}>
+                  No live laps recorded in <b>{activeSession?.name ?? 'this session'}</b> yet. Press <b>▶ Start</b> or tap any operation card on the left.
+                </p>
+              ) : sessionObs.map(o => {
+                const op = project.operations.find(x => x.id === o.operationId);
+                const dur = Math.max(0, o.endSec - o.startSec);
+                const opr = project.operators.find(x => x.id === o.operatorId);
+                return (
+                  <div key={o.id} data-live-lap={o.id} className="card" style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
+                    <div className="row wrap">
+                      <span className="badge mono">#{(o.cycleIndex ?? 0) + 1}</span>
+                      <b className="grow">{op?.name ?? o.operationId}</b>
+                      <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
+                      <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => store.editObs(o.id, { excluded: !o.excluded })}>
+                        {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
+                      </button>
+                      <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => store.removeObs(o.id)}>✕</button>
+                    </div>
+                    <div className="row wrap small muted" style={{ marginTop: 4 }}>
+                      <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
+                    </div>
+                    <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
+                      {project.mudaTags.slice(0, 6).map(t => (
+                        <button key={t.id} type="button" className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
+                          style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => store.toggleMuda(o.id, t.id)}>
+                          <span className="dot" style={{ background: t.color }} />{t.name}
+                        </button>
+                      ))}
+                    </div>
+                    <input type="text" style={{ marginTop: 6, width: '100%' }} placeholder="Gemba note / root cause…" value={o.kaizenNote}
+                      onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ overflow: 'auto', flex: 1 }}>
+              <SmartInspectorPanel />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {ui.jumpOpen ? <QuickJumpPalette /> : null}
+    </div>
+  );
+}

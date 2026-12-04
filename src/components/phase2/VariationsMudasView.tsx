@@ -4,6 +4,8 @@ import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Legend, pageTitle, Empty } from '../common';
 import { DispersionChart, ParetoChart } from './charts';
 import { computeSimulatedPareto } from '../../engine/yamazumi';
+import { computeReba } from '../../engine/ergonomics';
+import { parseBasicMost } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import type { Category } from '../../types/domain';
 
@@ -13,6 +15,7 @@ export function VariationsMudasView() {
   const [onlyUnexplained, setOnly] = useState(false);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
+  const allOutlierIds = useMemo(() => opsStats.flatMap(s => s.outlierIds), [opsStats]);
   const spikes = useMemo(() => opsStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [opsStats]);
   const lowRep = opsStats.filter(s => s.lowRepeatability).length;
   const suffOps = opsStats.filter(s => s.sampleSufficient).length;
@@ -100,19 +103,31 @@ export function VariationsMudasView() {
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Operation statistics (editable baseline & ILO sample check)" flush>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Outliers</th><th /></tr></thead><tbody>
+      <Card title="Operation statistics (editable baseline & ILO sample check)" flush actions={allOutlierIds.length ? <button type="button" className="btn sm" id="btn-exclude-all-outliers" onClick={() => excludeOutliers(allOutlierIds)}>Exclude all outliers ({allOutlierIds.length})</button> : undefined}>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
           {sortedOps(project).filter(o => o.scope === 'cyclic').map(op => {
             const s = a.ops[op.id];
-            return <tr key={op.id}><td>{op.name}</td>
+            const most = op.mostCode ? parseBasicMost(op.mostCode) : undefined;
+            const reba = op.ergo ? computeReba(op.ergo) : undefined;
+            const isMachine = op.category === 'MACHINE';
+            return <tr key={op.id}>
+              <td>
+                <div className="row wrap" style={{ gap: 4 }}>
+                  <span>{op.name}</span>
+                  {op.mostCode ? <span className="badge" title={`Basic MOST: ${op.mostCode}`}>{most?.valid ? `MOST ${most.sec.toFixed(1)}s` : 'MOST'}</span> : null}
+                  {reba?.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }} title={`REBA score ${reba.finalScore}`}>REBA {reba.finalScore}</span> : null}
+                </div>
+              </td>
               <td><select aria-label={`Category ${op.name}`} value={op.category} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, category: e.target.value as Category } : x)) }))}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">MUDA</option><option value="MACHINE">MACHINE</option></select></td>
               <td className="num">
                 {s ? <span className={`badge ${s.sampleSufficient ? 'good' : 'warn'}`} title={s.sampleSufficient ? 'Sufficient sample size' : `Collect ${Math.max(0, s.requiredN - s.n)} more cycle(s)`}>{s.n} / {s.requiredN}</span> : '0'}
               </td>
               <td className="num">{s && s.n >= 2 ? `±${s.achievedErrorPct.toFixed(1)}%` : '—'}</td>
-              <td className="num"><b>{fmt(s?.lrt ?? 0)}</b></td><td className="num">{fmt(s?.mean ?? 0)}</td>
+              <td className="num"><b>{fmt(s?.lrt ?? 0)}</b>{s?.manualOverride && s.n === 0 ? <> <span className="badge" title="Manual override or MOST baseline">ref</span></> : null}</td><td className="num">{fmt(s?.mean ?? 0)}</td>
               <td className="num">{(s?.cv ?? 0) > (project.methodology?.cvWarningPct ?? 15) ? <span className="badge warn" title={`Above CV warning threshold (${project.methodology?.cvWarningPct ?? 15}%)`}>{(s?.cv ?? 0).toFixed(1)}%</span> : (s?.cv ?? 0).toFixed(1)}</td><td className="num">{fmt(s?.meanExcess ?? 0)}</td>
-              <td><input type="number" min={0} style={{ width: 70 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td>
+              <td><input type="number" min={0} style={{ width: 66 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td>
+              <td><input type="number" min={10} max={250} disabled={isMachine} style={{ width: 58 }} aria-label={`Rating % for ${op.name}`} value={op.ratingPctOverride ?? ''} placeholder={isMachine ? '100' : String(project.methodology?.performanceRatingPct ?? 100)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, ratingPctOverride: e.target.value === '' ? undefined : Math.max(10, Number(e.target.value) || 100) } : x)) }), `rating:${op.id}`)} /></td>
+              <td><input type="number" min={0} max={50} disabled={isMachine} style={{ width: 54 }} aria-label={`PFD % for ${op.name}`} value={op.pfdPctOverride ?? ''} placeholder={isMachine ? '0' : String(project.methodology?.pfdAllowancePct ?? 5)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, pfdPctOverride: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `pfd:${op.id}`)} /></td>
               <td>{s && s.outlierIds.length ? <button type="button" className="btn sm" data-exclude-outliers={op.id} onClick={() => excludeOutliers(s.outlierIds)}>Exclude ({s.outlierIds.length})</button> : <span className="faint small">—</span>}</td>
               <td><button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: +(s?.meanExcess ?? 1).toFixed(1) })}>+ PDCA</button></td></tr>;
           })}

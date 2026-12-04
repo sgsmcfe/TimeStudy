@@ -304,7 +304,7 @@ export function MethodologySettingsView() {
               />
             </div>
             <div className="method-def">
-              <div><b>A* Aisle Routing:</b> Shortest orthogonal path around layout obstacles between station/location access sides. 1 grid cell = <code>0.25 m</code> (metric) or <code>0.3048 m / 1 ft</code> (imperial).</div>
+              <div><b>A* Aisle Routing:</b> Shortest 8-directional aisle path around layout obstacles (octile heuristic, strict no corner-cutting; flagged Euclidean fallback if sealed) between station/location access sides. 1 grid cell = <code>0.25 m</code> (metric) or <code>0.3048 m / 1 ft</code> (imperial).</div>
               <div><b>Walking Time Conversion:</b> <code>Walk Time (s) = Distance (m) / Walking Speed (m/s)</code> (standard industrial pace: <code>1.2 m/s ≈ 4.3 km/h</code>).</div>
               <div><b>Time Units:</b> <code>1 cmin = 0.6 s</code> (100 cmin = 1 min) · <code>1 TMU = 0.036 s</code> (100,000 TMU = 1 h). Internal engine always computes in exact IEEE-754 seconds.</div>
             </div>

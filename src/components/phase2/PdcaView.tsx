@@ -81,6 +81,7 @@ export function PdcaView() {
             {SOURCES.map(s => <option key={s.v} value={s.v}>{s.l}</option>)}
           </select>
           <Check checked={onlySim} onChange={setOnlySim} label="Simulated only" />
+          <button type="button" className="btn sm" id="btn-pdca-open-diff" onClick={() => store.setView('exports')}>Compare T0 vs T1 / Realization →</button>
           <button className="btn sm primary" id="btn-pdca-new" onClick={() => store.addPdcaAction({ source: 'general' })}>＋ New PDCA Action</button>
         </div>
       }>

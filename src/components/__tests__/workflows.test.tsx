@@ -468,4 +468,68 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(container.querySelector('#table-study-diff')).not.toBeNull();
     expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
   });
+
+  it('runs standalone Live Stopwatch with zero videos and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Blank Gemba Cell'); });
+    expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
+
+    fireEvent.click(container.querySelector('#pillar-mesure')!);
+    fireEvent.click(container.querySelector('#nav-live')!);
+    expect(container.querySelector('#view-live')).not.toBeNull();
+
+    const opInput = container.querySelector('#live-new-op-input') as HTMLInputElement;
+    fireEvent.change(opInput, { target: { value: 'Live Torque Step' } });
+    fireEvent.click(container.querySelector('#btn-live-add-op')!);
+
+    fireEvent.click(container.querySelector('#btn-live-next')!);
+    act(() => { store.media.tick(4.5); });
+    fireEvent.click(container.querySelector('#btn-live-stop')!);
+
+    expect(store.state.project.observations).toHaveLength(1);
+    const lap = store.state.project.observations[0]!;
+    expect(lap.endSec - lap.startSec).toBeCloseTo(4.5, 2);
+
+    fireEvent.click(container.querySelector('#pillar-analyse')!);
+    expect(container.querySelector('#view-overview')).not.toBeNull();
+
+    fireEvent.click(container.querySelector('#pillar-pdca')!);
+    expect(container.querySelector('#view-pdca')).not.toBeNull();
+
+    fireEvent.click(container.querySelector('#btn-pdca-open-diff')!);
+    expect(container.querySelector('#view-exports')).not.toBeNull();
+  });
+
+  it('loads SMED template & applies EPEI lot, scores REBA via 1-click presets, and captures SOP operation snapshot', async () => {
+    const { store, container } = mountApp();
+
+    // SMED 4-step template + EPEI lot application
+    fireEvent.click(container.querySelector('#nav-smed')!);
+    expect(container.querySelector('#view-smed')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-load-smed-template')!);
+    expect(container.querySelectorAll('#table-smed tbody tr').length).toBe(4);
+    fireEvent.click(container.querySelectorAll('[data-smed-toggle]')[1]!);
+    const epeiBtn = container.querySelector('#btn-apply-epei');
+    expect(epeiBtn).not.toBeNull();
+    fireEvent.click(epeiBtn!);
+    const smedTasks = store.state.project.operations.filter(o => o.frequencyConfig?.mode === 'per_changeover');
+    expect(smedTasks.length).toBe(4);
+    expect(smedTasks[0]!.frequencyConfig!.piecesInterval).toBeLessThan(200);
+
+    // Yamazumi interactive REBA presets
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(container.querySelector('#chk-yam-ergo')!);
+    expect(container.querySelector('#table-ergo-ops')).not.toBeNull();
+    fireEvent.click(container.querySelector('[data-ergo-preset$=":heavy"]')!);
+    const ergoText = container.querySelector('#table-ergo-exposure')?.textContent ?? '';
+    expect(ergoText).toMatch(/High Risk/);
+
+    // Standard Work SOP diagram snapshot capture works directly from #view-sop
+    fireEvent.click(container.querySelector('#nav-sop')!);
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-sop-capture]')!);
+    });
+    const hasSnap = store.state.project.operations.some(o => Boolean(o.sop?.snapshotDataUrl));
+    expect(hasSnap).toBe(true);
+  });
 });

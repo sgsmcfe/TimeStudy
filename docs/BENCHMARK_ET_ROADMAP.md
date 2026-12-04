@@ -1,8 +1,8 @@
 # Benchmark Marché & Feuille de Route — TimeStudy
 
-> **Référentiel méthodologique complet de recherche documentaire, comparaison concurrentielle 2026 et feuille de route d'amélioration RICE-Lean en 6 lots.**
+> **Référentiel méthodologique complet de recherche documentaire, comparaison concurrentielle et feuille de route d'amélioration RICE-Lean en 6 lots.**
 >
-> Voir aussi : [Mémoire Technique](MEMOIRE_TECHNIQUE.md) · [Architecture & Tests](ARCHITECTURE.md) · [README](../README.md)
+> Voir aussi : [Mémoire Technique](MEMOIRE_TECHNIQUE.md) · [Formulas & Methodology](FORMULAS_AND_LEAN_METHODOLOGY.md) · [User Guide](USER_GUIDE.md) · [Architecture & Tests](ARCHITECTURE.md) · [Gouvernance](../AGENTS.md) · [README](../README.md)
 
 ---
 
@@ -101,3 +101,10 @@ $$\text{Score RICE-Lean} = \frac{\text{Impact Métier (1..5)} \times \text{Fréq
 | **Lot 4** | H2 (P1) | Yamazumi **Mixed-Model** (mix pondéré, pire variante, enveloppes min/max) & auto-équilibrage **RPW** sous contraintes PERT et postes fixes | **20,0** | Livré v1.1 |
 | **Lot 5** | H2/H3 (P2) | Ergonomie normée **REBA & RULA** intégrée aux opérations et couplée au Yamazumi (indice d'exposition pondéré par le temps) | **16,0** | Livré v1.1 |
 | **Lot 6** | H3 (P2) | Différenciateurs **100 % locaux RGPD/CSE** : floutage irréversible des visages/zones sur vignettes SOP, comparaison double vidéo synchronisée et comparateur d'études T0 vs T1 | **9,0** | Livré v1.1 |
+
+### Couverture Post-Implémentation (v1.1)
+À l'issue de la livraison complète des Lots 1 à 6 et de la structuration en **3 piliers (`1. Mesure` · `2. Analyse` · `3. PDCA`, 15 vues)** :
+- **D1 & D2** : chronométrage vidéo + mode **Chronomètre Live autonome sans vidéo** (totalement découplé des fichiers vidéo, sessions Live multiples, ajout d'étapes à chaud), comparaison double vidéo synchronisée, floutage mosaïque irréversible côté client (1-clic + glisser-déposer + annotations numérotées + upload photo SOP), taille d'échantillon **OIT/Student** (`N_req`, marge `±%`), détection d'aberrants (**Tukey IQR + Grubbs**, exclusion unitaire ou globale), surcharges Allure/PFD par opération, unité `TMU` et calculateur **Basic MOST** (utilisé aussi comme référence de base lorsque $n = 0$).
+- **D3 & D5** : **Mixed-Model Yamazumi**, auto-équilibrage **RPW** sous contraintes PERT/monuments `🏛 Fixed` et préservation des délégations **Water Spider (`ws-*`)**, générateur de fiches **TWI SOP / SWS** avec gouvernance documentaire et studio **SMED 4 étapes Pit-Crew + EPEI** (modèle 4 étapes en 1 clic, chronométrage `⏱ Live`, application de lot EPEI).
+- **D6 & D7** : grilles normées **REBA (1..15) / RULA (1..7)** avec presets postures 1-clic, éditeur 9 facteurs et exposition pondérée sur Yamazumi, calculateur **ROI financier Kaizen** (MO + SMED + Payback CapEx) et comparateur **T0 vs T1** lié directement au plan **PDCA**.
+- **D8** : architecture toujours **100 % locale** (zéro serveur), rétrocompatible `SCHEMA_VERSION = 1`, export `.xlsx` étendu à **12 feuilles** et validée par **144 tests Vitest** sur 12 suites (dont 1 000 usines Monte Carlo) + **16 parcours E2E Chromium**.

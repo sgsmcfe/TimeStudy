@@ -11,12 +11,22 @@ import {
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
-export type ViewId = 'phase1' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'sop' | 'smed' | 'spaghetti' | 'vsm' | 'capacity' | 'pdca' | 'settings' | 'exports';
+export type ViewId =
+  | 'phase1' | 'live' | 'settings'
+  | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity'
+  | 'pdca' | 'smed' | 'sop' | 'exports';
+export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  phase1: 'Video Timing', overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence', yamazumi: 'Yamazumi & Balance',
-  sop: 'Standard Work & SOP', smed: 'SMED & ROI',
-  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity', pdca: 'PDCA & Action Plan', settings: 'Methodology & Settings', exports: 'Exports & Report',
+  phase1: 'Video Timing', live: 'Live Stopwatch', settings: 'Setup & Methodology',
+  overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence', yamazumi: 'Yamazumi & Balance',
+  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
+  pdca: 'PDCA & Action Plan', smed: 'SMED & ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
 };
+export function viewPillar(v: ViewId): PillarId {
+  if (v === 'phase1' || v === 'live' || v === 'settings') return 'mesure';
+  if (v === 'pdca' || v === 'smed' || v === 'sop' || v === 'exports') return 'pdca';
+  return 'analyse';
+}
 
 export interface PipClip { videoId: string; startSec: number; endSec: number; obsId?: string; }
 export interface UiState {
@@ -77,16 +87,21 @@ export class StudyStore {
 
   get state() { return this.snap; }
 
-  /** Make UI-context fields consistent with the current project (active video/operator, media duration). */
+  /** Make UI-context fields consistent with the current project (view-appropriate video/live session, operator, media duration). */
   private applyProjectToUi() {
     const p = this.project;
-    const video = p.videos.find(v => v.id === this.ui.activeVideoId) ?? p.videos[0];
+    const video = this.ui.view === 'live'
+      ? (p.videos.find(v => v.id === this.ui.activeVideoId && v.isLiveStopwatch) ?? p.videos.find(v => v.isLiveStopwatch))
+      : this.ui.view === 'phase1'
+        ? (p.videos.find(v => v.id === this.ui.activeVideoId && !v.isLiveStopwatch) ?? p.videos.find(v => !v.isLiveStopwatch))
+        : (p.videos.find(v => v.id === this.ui.activeVideoId) ?? p.videos[0]);
     const operator = p.operators.find(o => o.id === this.ui.activeOperatorId) ?? p.operators[0];
     const st = this.ui.activeStationId && p.stations.some(s => s.id === this.ui.activeStationId) ? this.ui.activeStationId : undefined;
     const lc = this.ui.activeLocationId && p.locations.some(s => s.id === this.ui.activeLocationId) ? this.ui.activeLocationId : undefined;
     this.ui = { ...this.ui, activeVideoId: video?.id ?? '', activeOperatorId: operator?.id ?? '', activeStationId: st, activeLocationId: lc };
-    if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch);
-    if (video && this.media.state.duration !== video.durationSec && (this.media.isVirtual)) this.media.setDuration(video.durationSec);
+    if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch || this.ui.view === 'live');
+    if (video && this.media.state.duration !== video.durationSec && this.media.isVirtual) this.media.setDuration(video.durationSec);
+    else if (!video && this.media.isVirtual && this.media.state.duration !== 0) this.media.setDuration(0);
     this.emit();
   }
 
@@ -175,7 +190,25 @@ export class StudyStore {
   rename(name: string) { this.commit(p => ({ ...p, name: name.trim() || p.name })); }
 
   /* ---------- ui ---------- */
-  setView(view: ViewId) { this.setUi({ view, drawerOpen: false }); }
+  setView(view: ViewId) {
+    if (view === 'live') {
+      this.ensureLiveSession();
+      this.setUi({ view, drawerOpen: false });
+      return;
+    }
+    if (view === 'phase1') {
+      const cur = this.project.videos.find(v => v.id === this.ui.activeVideoId);
+      if (cur?.isLiveStopwatch) {
+        this.media.pause();
+        this.media.setLive(false);
+        const vid = this.project.videos.find(v => !v.isLiveStopwatch);
+        this.setUi({ view, drawerOpen: false, openCaptures: {}, activeVideoId: vid?.id ?? '' });
+        this.media.setDuration(vid?.durationSec ?? 0);
+        return;
+      }
+    }
+    this.setUi({ view, drawerOpen: false });
+  }
   setPrefs(patch: Partial<Prefs>) { const prefs = { ...this.ui.prefs, ...patch }; this.setUi({ prefs }); void this.persistence.setPrefs(prefs).catch(() => {}); }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
   setUiFlag(patch: Partial<Pick<UiState, 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'groupBy' | 'selectedObsId' | 'filterByOperator' | 'jumpOpen'>>) { this.setUi(patch); }
@@ -202,7 +235,7 @@ export class StudyStore {
   }
   setPip(pip: PipClip | null) { this.setUi({ pip }); }
 
-  /* ---------- video files ---------- */
+  /* ---------- video & live stopwatch sessions ---------- */
   attachVideoFile(videoId: string, file: File): string {
     const old = this.ui.videoUrls[videoId]; if (old) URL.revokeObjectURL(old);
     const url = URL.createObjectURL(file);
@@ -216,18 +249,64 @@ export class StudyStore {
     this.setActive({ activeVideoId: id });
     return id;
   }
-  startLiveStopwatch(name = 'Live Gemba Study'): string {
+  createNewLiveSession(name?: string): string {
+    const count = this.project.videos.filter(v => v.isLiveStopwatch).length + 1;
+    const sessionName = name?.trim() || `Live Session ${count}`;
     const id = uid('live');
+    this.media.attach(null);
+    this.media.pause();
+    this.media.setRate(1);
+    this.media.setLive(true);
+    this.media.setDuration(0);
+    this.media.seek(0);
     this.commit(p => touch({
       ...p,
-      videos: [...p.videos, { id, name, durationSec: 0, fileName: 'live-stopwatch', isSyntheticDemo: false, isLiveStopwatch: true }],
+      videos: [...p.videos, { id, name: sessionName, durationSec: 0, fileName: 'live-session', isSyntheticDemo: false, isLiveStopwatch: true }],
     }));
+    this.setUi({
+      activeVideoId: id,
+      openCaptures: {},
+      ...(this.ui.activeOperatorId ? {} : { activeOperatorId: this.project.operators[0]?.id ?? '' }),
+    });
+    return id;
+  }
+  ensureLiveSession(name?: string): string {
+    const p = this.project;
+    if (name) return this.createNewLiveSession(name);
+    const cur = p.videos.find(v => v.id === this.ui.activeVideoId && v.isLiveStopwatch);
+    if (cur) {
+      this.media.attach(null);
+      this.media.setRate(1);
+      this.media.setLive(true);
+      this.media.setDuration(0);
+      if (!this.ui.activeOperatorId && p.operators[0]) this.setActive({ activeOperatorId: p.operators[0].id });
+      return cur.id;
+    }
+    const existing = [...p.videos].reverse().find(v => v.isLiveStopwatch);
+    if (existing) {
+      this.media.attach(null);
+      this.media.pause();
+      this.media.setRate(1);
+      this.media.setLive(true);
+      this.media.setDuration(0);
+      this.media.seek(0);
+      this.setUi({
+        activeVideoId: existing.id,
+        openCaptures: {},
+        ...(this.ui.activeOperatorId ? {} : { activeOperatorId: p.operators[0]?.id ?? '' }),
+      });
+      return existing.id;
+    }
+    return this.createNewLiveSession();
+  }
+  startLiveStopwatch(name?: string): string {
+    const id = name ? this.createNewLiveSession(name) : this.ensureLiveSession();
+    this.setUi({ view: 'live', drawerOpen: false });
     this.media.attach(null);
-    this.setActive({ activeVideoId: id });
+    this.media.setRate(1);
     this.media.setLive(true);
-    this.media.seek(0);
     this.media.play();
-    this.toast('Live Stopwatch started — use Enter or 1–9 to time steps');
+    this.toast('Live Stopwatch started — press Enter or 1–9 to time steps');
     return id;
   }
   setVideoDuration(videoId: string, d: number) {
@@ -240,6 +319,17 @@ export class StudyStore {
   }
 
   /* ---------- capture ---------- */
+  private ensureCaptureContext(): { isLive: boolean; ready: boolean } {
+    const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
+    const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
+    if (isLive && (!activeAsset || !activeAsset.isLiveStopwatch)) {
+      this.ensureLiveSession();
+    }
+    if (!this.ui.activeOperatorId && this.project.operators[0]) {
+      this.setUi({ activeOperatorId: this.project.operators[0].id });
+    }
+    return { isLive, ready: !!this.ui.activeVideoId && !!this.ui.activeOperatorId };
+  }
   private buildOpen(op: Operation, at: number, operatorId = this.ui.activeOperatorId): OpenCapture {
     const u = this.ui;
     return {
@@ -260,16 +350,21 @@ export class StudyStore {
     return lastObs ? nextCyclicOp(this.project, lastObs.operationId, this.ui.activeOperatorId)?.op : ops[0];
   }
   /** Enter key / Next Step button: stop current step for active operator and immediately start their next step (looping). */
-  advanceOperatorStep(at = this.media.state.time) {
-    if (!this.ui.activeVideoId || !this.ui.activeOperatorId) { this.toast('Select a video and an operator first'); return; }
+  advanceOperatorStep(at?: number) {
+    const ctx = this.ensureCaptureContext();
+    if (!ctx.ready) { this.toast('Select a video (or Live mode) and an operator first'); return; }
+    if (ctx.isLive && !this.media.state.playing) {
+      this.media.setRate(1); this.media.setLive(true); this.media.play();
+    }
+    const ts = at ?? this.media.state.time;
     const cur = this.getActiveOperatorCapture();
     if (!cur) {
       const first = this.getNextOpForActiveOperator();
-      if (!first) { this.toast('Add an operation first'); return; }
-      this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, at) } });
+      if (!first) { this.toast('Add a cyclic operation first'); return; }
+      this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, ts) } });
       return;
     }
-    this.stopCapture(cur.operationId, at, { forceChain: true });
+    this.stopCapture(cur.operationId, ts, { forceChain: true });
   }
   /** S key / Stop button: stop active operator's capture without starting the next step. */
   stopActiveOperatorCapture(at = this.media.state.time) {
@@ -277,12 +372,20 @@ export class StudyStore {
     if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
   }
   /** Start (or, if already running, stop) the capture of an operation at the current media time. */
-  toggleCapture(operationId: string, at = this.media.state.time) {
+  toggleCapture(operationId: string, at?: number) {
     const op = this.project.operations.find(o => o.id === operationId);
-    if (!op || !this.ui.activeVideoId || !this.ui.activeOperatorId) { this.toast('Select a video, an operator and an operation first'); return; }
+    const ctx = this.ensureCaptureContext();
+    if (!op || !ctx.ready) { this.toast('Select a video (or Live mode), an operator and an operation first'); return; }
     const open = this.ui.openCaptures[operationId];
-    if (!open) { this.setUi({ openCaptures: { ...this.ui.openCaptures, [operationId]: this.buildOpen(op, at) } }); return; }
-    this.stopCapture(operationId, at);
+    if (!open) {
+      if (ctx.isLive && !this.media.state.playing) {
+        this.media.setRate(1); this.media.setLive(true); this.media.play();
+      }
+      const ts = at ?? this.media.state.time;
+      this.setUi({ openCaptures: { ...this.ui.openCaptures, [operationId]: this.buildOpen(op, ts) } });
+      return;
+    }
+    this.stopCapture(operationId, at ?? this.media.state.time);
   }
   stopCapture(operationId: string, at = this.media.state.time, opts?: { forceChain?: boolean }) {
     const open = this.ui.openCaptures[operationId];

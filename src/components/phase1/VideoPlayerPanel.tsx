@@ -7,28 +7,28 @@ import { SyntheticStage } from './SyntheticStage';
 export function VideoPlayerPanel() {
   const { project, ui, store } = useStudy();
   const m = useMedia();
-  const video = project.videos.find(v => v.id === ui.activeVideoId);
+  const realVideos = project.videos.filter(v => !v.isLiveStopwatch);
+  const video = realVideos.find(v => v.id === ui.activeVideoId) ?? realVideos[0];
   const url = video ? ui.videoUrls[video.id] : undefined;
   const vref = useRef<HTMLVideoElement>(null);
   const cmpRef = useRef<HTMLVideoElement>(null);
   const addRef = useRef<HTMLInputElement>(null);
   const relinkRef = useRef<HTMLInputElement>(null);
   const synthetic = !!video?.isSyntheticDemo;
-  const isLive = !!video?.isLiveStopwatch;
 
   const [comparing, setComparing] = useState(false);
   const [compareVideoId, setCompareVideoId] = useState('');
   const [compareOffsetSec, setCompareOffsetSec] = useState(0);
 
-  const otherVideos = project.videos.filter(v => v.id !== video?.id);
+  const otherVideos = realVideos.filter(v => v.id !== video?.id);
   const cmpVideo = comparing ? (otherVideos.find(v => v.id === compareVideoId) ?? otherVideos[0]) : undefined;
   const cmpUrl = cmpVideo ? ui.videoUrls[cmpVideo.id] : undefined;
   const cmpTime = Math.max(0, m.time + compareOffsetSec);
 
   useEffect(() => {
-    if (url && !synthetic && !isLive) store.media.attach(vref.current);
-    else { store.media.attach(null); if (video) { store.media.setLive(isLive); store.media.setDuration(video.durationSec); } }
-  }, [url, synthetic, isLive, video?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (url && !synthetic) store.media.attach(vref.current);
+    else { store.media.attach(null); if (video) { store.media.setLive(false); store.media.setDuration(video.durationSec); } }
+  }, [url, synthetic, video?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = cmpRef.current;
@@ -48,10 +48,6 @@ export function VideoPlayerPanel() {
   };
   const onRelink = (f: File | undefined) => { if (f && video) store.attachVideoFile(video.id, f); };
 
-  const activeOp = project.operators.find(o => o.id === ui.activeOperatorId);
-  const openCap = store.getActiveOperatorCapture();
-  const openOp = openCap ? project.operations.find(o => o.id === openCap.operationId) : undefined;
-
   return (
     <div className="p1-video" id="video-panel">
       <div className="stage" style={comparing && cmpVideo ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6 } : undefined}>
@@ -60,26 +56,9 @@ export function VideoPlayerPanel() {
             <p>No video in this study yet.</p>
             <div className="row wrap" style={{ justifyContent: 'center' }}>
               <button className="btn primary" id="btn-add-video-empty" onClick={() => addRef.current?.click()}>＋ Add a video file</button>
-              <button className="btn" id="btn-live-stopwatch-empty" onClick={() => store.startLiveStopwatch()}>⏱ Live Stopwatch (No Video)</button>
+              <button className="btn" id="btn-live-stopwatch-empty" onClick={() => store.startLiveStopwatch()}>⏱ Open Live Stopwatch (No Video)</button>
             </div>
             <p className="small">Videos stay on your computer — they are never uploaded.</p>
-          </div>
-        ) : isLive ? (
-          <div id="live-stopwatch-stage" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 18, color: '#e2e8f0', width: '100%', height: '100%' }}>
-            <span className="badge" style={{ background: 'rgba(16,185,129,.2)', color: '#6ee7b7', borderColor: '#059669' }}>
-              ⏱ LIVE GEMBA STOPWATCH {m.playing ? '· RUNNING' : '· PAUSED'}
-            </span>
-            <div className="mono" style={{ fontSize: 42, fontWeight: 700, letterSpacing: 1 }}>{timecode(m.time)}</div>
-            <div className="small" style={{ color: '#94a3b8' }}>
-              Active Operator: <b style={{ color: '#fff' }}>{activeOp?.name ?? '—'}</b>
-              {openOp ? <> · Recording: <b style={{ color: '#fda4af' }}>{openOp.name}</b> ({(m.time - openCap!.startSec).toFixed(1)} s)</> : ' · Ready'}
-            </div>
-            <div className="row wrap">
-              <button type="button" className="btn primary" onClick={() => { if (!m.playing) store.media.play(); store.advanceOperatorStep(); }}>
-                {openOp ? '⏭ Next Step (Enter)' : '▶ Start First Step (Enter)'}
-              </button>
-              {openOp ? <button type="button" className="btn" onClick={() => store.stopActiveOperatorCapture()}>⏹ Stop (S)</button> : null}
-            </div>
           </div>
         ) : synthetic ? (
           <SyntheticStage project={project} time={m.time} videoId={video.id} />
@@ -112,12 +91,12 @@ export function VideoPlayerPanel() {
         ) : null}
       </div>
       <div className="transport">
-        <select aria-label="Active video" id="sel-video" value={ui.activeVideoId} onChange={e => store.setActive({ activeVideoId: e.target.value })}>
-          {project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-          {project.videos.length === 0 ? <option value="">(no video)</option> : null}
+        <select aria-label="Active video" id="sel-video" value={video?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })}>
+          {realVideos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          {realVideos.length === 0 ? <option value="">(no video)</option> : null}
         </select>
         <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} title="Add a video file">＋ Video</button>
-        <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch()} title="Start a live stopwatch timing session without a video">⏱ Live</button>
+        <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch()} title="Switch to Live Stopwatch mode (no video needed)">⏱ Live</button>
         {otherVideos.length > 0 ? (
           <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} title="Side-by-side synchronized comparison">
             ⧉ Compare
@@ -139,7 +118,7 @@ export function VideoPlayerPanel() {
         <button className="btn" id="btn-play" title="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
         <button className="btn sm" title="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
         <button className="btn sm" title="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>⏩</button>
-        <span className="mono" id="timecode">{timecode(m.time)}{isLive ? '' : ` / ${timecode(m.duration)}`}</span>
+        <span className="mono" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
         <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))}>
           {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
         </select>

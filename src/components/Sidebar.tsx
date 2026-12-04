@@ -2,8 +2,14 @@ import { useStudy } from '../state/StudyContext';
 import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
 
-const ICONS: Record<ViewId, string> = { phase1: '🎬', overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', sop: '📋', smed: '⚡', spaghetti: '🍝', vsm: '🔁', capacity: '⏱', pdca: '✅', settings: '⚙️', exports: '📤' };
-const PHASE2: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'sop', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca'];
+const ICONS: Record<ViewId, string> = {
+  phase1: '🎬', live: '⏱', settings: '⚙️',
+  overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏳',
+  pdca: '✅', smed: '⚡', sop: '📋', exports: '📤',
+};
+const MESURE: ViewId[] = ['phase1', 'live', 'settings'];
+const ANALYSE: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'spaghetti', 'vsm', 'capacity'];
+const PDCA: ViewId[] = ['pdca', 'smed', 'sop', 'exports'];
 
 export function Sidebar() {
   const { project, ui, store } = useStudy();
@@ -24,13 +30,12 @@ export function Sidebar() {
         <button className="btn sm ghost" id="btn-collapse" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => store.setPrefs({ sidebarCollapsed: !collapsed })}>{collapsed ? '»' : '«'}</button>
       </div>
       <nav className="nav">
-        <h4><span>Phase 1 · Capture</span></h4>
-        {item('phase1')}
-        <h4><span>Phase 2 · Analysis</span></h4>
-        {PHASE2.map(item)}
-        <h4><span>Settings &amp; Output</span></h4>
-        {item('settings')}
-        {item('exports')}
+        <h4><span>1. Mesure · Gemba</span></h4>
+        {MESURE.map(item)}
+        <h4><span>2. Analyse · Diagnostic</span></h4>
+        {ANALYSE.map(item)}
+        <h4><span>3. PDCA · Standard &amp; ROI</span></h4>
+        {PDCA.map(item)}
       </nav>
       <div className="side-foot">
         <div className="row">

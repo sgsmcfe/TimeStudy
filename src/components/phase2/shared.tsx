@@ -51,11 +51,27 @@ export function PipVideoModal() {
     <div className="pip" id="pip-modal" role="dialog" aria-label="Video clip">
       <header>
         <b className="grow small">{op?.name ?? 'Clip'} · {timecode(pip.startSec)} → {timecode(pip.endSec)}</b>
-        <button className="btn sm" title="Open in Video Timing" onClick={() => { store.setActive({ activeVideoId: pip.videoId }); store.setView('phase1'); store.media.seek(pip.startSec); if (pip.obsId) store.setUiFlag({ selectedObsId: pip.obsId }); store.setPip(null); }}>Open in timeline</button>
+        <button className="btn sm" title={video?.isLiveStopwatch ? 'Open in Live Stopwatch' : 'Open in Video Timing'} onClick={() => {
+          store.setActive({ activeVideoId: pip.videoId });
+          store.setView(video?.isLiveStopwatch ? 'live' : 'phase1');
+          if (!video?.isLiveStopwatch) store.media.seek(pip.startSec);
+          if (pip.obsId) store.setUiFlag({ selectedObsId: pip.obsId });
+          store.setPip(null);
+        }}>{video?.isLiveStopwatch ? 'Open in Live' : 'Open in timeline'}</button>
         <button className="btn sm" id="pip-close" aria-label="Close clip" onClick={() => store.setPip(null)}>✕</button>
       </header>
       <div style={{ background: '#000', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}>
         {!video ? <span style={{ color: '#ccc' }}>Video removed</span>
+          : video.isLiveStopwatch ? (
+            <div style={{ color: '#e2e8f0', padding: 16, textAlign: 'center', display: 'grid', gap: 6 }}>
+              <span className="badge accent" style={{ justifySelf: 'center' }}>⏱ Live Stopwatch Observation</span>
+              <b style={{ fontSize: 14 }}>{video.name}</b>
+              <span className="small" style={{ color: '#94a3b8' }}>
+                {op?.name ?? 'Operation'} · {(pip.endSec - pip.startSec).toFixed(1)} s ({timecode(pip.startSec)} → {timecode(pip.endSec)})
+              </span>
+              <span className="small" style={{ color: '#cbd5e1' }}>Captured in standalone Live Mode (no video file required).</span>
+            </div>
+          )
           : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />
             : url ? <video ref={vref} src={url} muted playsInline style={{ width: '100%', height: '100%' }} />
               : <span style={{ color: '#ccc', padding: 12, textAlign: 'center' }}>Video file not linked — relink it in Video Timing to watch the clip.</span>}

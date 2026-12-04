@@ -13,11 +13,18 @@ import { checkPrecedenceViolations } from '../../engine/pert';
 import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
-import { sortedOps } from '../../state/actions';
+import { sortedOps, updateOperation } from '../../state/actions';
 import { uid } from '../../data/defaults';
-import type { KaizenSplit, KaizenState, PdcaAction, PdcaPhase, ProductVariant, StaffingScenario } from '../../types/domain';
+import type { ErgoAssessment, KaizenSplit, KaizenState, PdcaAction, PdcaPhase, ProductVariant, StaffingScenario } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
+const DEFAULT_ERGO: ErgoAssessment = { neck: 1, trunk: 1, legs: 1, force: 0, upperArm: 1, lowerArm: 1, wrist: 1, coupling: 0, activity: 0 };
+const REBA_PRESETS: { key: 'neutral' | 'light' | 'heavy' | 'critical'; label: string; ergo: ErgoAssessment }[] = [
+  { key: 'neutral', label: 'Neutral', ergo: { neck: 1, trunk: 1, legs: 1, force: 0, upperArm: 1, lowerArm: 1, wrist: 1, coupling: 0, activity: 0 } },
+  { key: 'light', label: 'Light reach', ergo: { neck: 1, trunk: 2, legs: 1, force: 0, upperArm: 2, lowerArm: 1, wrist: 1, coupling: 0, activity: 1 } },
+  { key: 'heavy', label: 'Heavy bend', ergo: { neck: 2, trunk: 3, legs: 2, force: 1, upperArm: 3, lowerArm: 2, wrist: 2, coupling: 1, activity: 1 } },
+  { key: 'critical', label: 'Critical lift', ergo: { neck: 2, trunk: 4, legs: 2, force: 2, upperArm: 4, lowerArm: 2, wrist: 2, coupling: 2, activity: 1 } },
+];
 
 export function YamazumiView() {
   const { project, store } = useStudy();
@@ -29,6 +36,7 @@ export function YamazumiView() {
   const [variantMode, setVariantMode] = useState<'weighted' | 'peak' | string>('weighted');
   const [colorByErgo, setColorByErgo] = useState(false);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
+  const [expandedErgoOpId, setExpandedErgoOpId] = useState<string | null>(null);
   const [maxOps, setMaxOps] = useState(() => Math.max(4, project.operators.length + 1));
 
   const k = project.kaizen;
@@ -372,6 +380,12 @@ export function YamazumiView() {
                         {op.name}
                         {op.maskedByMachineOpId ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">masked</span> : null}
                         {sharedOps ? <span className="badge" style={{ marginLeft: 4, borderColor: 'var(--accent)', color: 'var(--accent)' }} title="Shared Baton Zone station">⇄ Shared</span> : null}
+                        <button type="button" className={`chip ${op.fixedStation ? 'on' : ''}`} style={{ marginLeft: 4, fontSize: 10, padding: '1px 5px' }}
+                          data-fixed-op={op.id}
+                          title="Anchor operation to its current station/operator during RPW Auto-Balance"
+                          onClick={() => store.commit(pr => updateOperation(pr, op.id, { fixedStation: !op.fixedStation }))}>
+                          {op.fixedStation ? '🏛 Fixed' : '⚓ Pin'}
+                        </button>
                       </td>
                       <td className="num">{fmt(p.beforeSec)}</td>
                       <td className="num" style={{ color: p.nvaSec > 0 ? 'var(--warn)' : undefined }}>{fmt(p.nvaSec)}</td>
@@ -597,6 +611,87 @@ export function YamazumiView() {
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ borderTop: '1px solid var(--border)', padding: '10px 14px', background: 'var(--panel-2)' }}>
+              <b className="small">Quick Posture Scoring &amp; Fine-Tuning (REBA · Manual Operations)</b>
+            </div>
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="t" id="table-ergo-ops">
+                <thead><tr><th>Operation</th><th>REBA Score</th><th>1-Click Posture Preset</th><th>Fine-tune</th><th /></tr></thead>
+                <tbody>
+                  {sortedOps(project).filter(o => o.category !== 'MACHINE').map(op => {
+                    const curErgo = op.ergo ?? DEFAULT_ERGO;
+                    const curReba = op.ergo ? computeReba(op.ergo) : undefined;
+                    const expanded = expandedErgoOpId === op.id;
+                    const setField = (field: keyof ErgoAssessment, val: number) =>
+                      store.commit(pr => updateOperation(pr, op.id, { ergo: { ...(op.ergo ?? DEFAULT_ERGO), [field]: val } }), `ergo:${op.id}:${field}`);
+                    return (
+                      <tr key={op.id} data-ergo-row={op.id}>
+                        <td>
+                          <b>{op.name}</b>
+                          {expanded ? (
+                            <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+                              {([
+                                ['neck', 'Neck', 1, 3],
+                                ['trunk', 'Trunk', 1, 5],
+                                ['legs', 'Legs', 1, 4],
+                                ['force', 'Load', 0, 3],
+                                ['upperArm', 'UpperArm', 1, 6],
+                                ['lowerArm', 'Forearm', 1, 2],
+                                ['wrist', 'Wrist', 1, 3],
+                                ['coupling', 'Grip', 0, 3],
+                                ['activity', 'Activity', 0, 3],
+                              ] as const).map(([fld, lbl, min, max]) => (
+                                <label key={fld} className="small muted row" style={{ gap: 3 }}>
+                                  <span>{lbl}</span>
+                                  <input type="number" min={min} max={max} style={{ width: 44, padding: '1px 4px' }}
+                                    aria-label={`${op.name} ${lbl}`}
+                                    value={Number(curErgo[fld] ?? min)}
+                                    onChange={e => setField(fld, Math.min(max, Math.max(min, Number(e.target.value) || min)))} />
+                                </label>
+                              ))}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>
+                          {curReba?.assessed
+                            ? <span className="badge" style={{ background: curReba.color, color: '#fff', borderColor: curReba.color }}>REBA {curReba.finalScore}</span>
+                            : <span className="badge">Unassessed</span>}
+                        </td>
+                        <td>
+                          <div className="row wrap" style={{ gap: 4 }}>
+                            {REBA_PRESETS.map(preset => {
+                              const ps = computeReba(preset.ergo);
+                              return (
+                                <button key={preset.key} type="button" className="btn sm" data-ergo-preset={`${op.id}:${preset.key}`}
+                                  onClick={() => store.commit(pr => updateOperation(pr, op.id, { ergo: { ...preset.ergo } }), `ergo-preset:${op.id}:${preset.key}`)}>
+                                  {preset.label} ({ps.finalScore})
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                        <td>
+                          <button type="button" className={`btn sm ${expanded ? 'primary' : ''}`} data-ergo-edit={op.id}
+                            onClick={() => setExpandedErgoOpId(prev => (prev === op.id ? null : op.id))}>
+                            {expanded ? 'Done' : '9 Joints'}
+                          </button>
+                        </td>
+                        <td>
+                          <button type="button" className="btn sm ghost" data-ergo-pdca={op.id}
+                            onClick={() => store.addPdcaAction({
+                              title: `Improve ergonomics on "${op.name}"${curReba?.assessed ? ` (REBA ${curReba.finalScore})` : ''}`,
+                              source: 'ergo',
+                              operationIds: [op.id],
+                              reductionMode: 'pct',
+                              reductionValue: 10,
+                            })}>+ PDCA Ergo</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -674,11 +674,17 @@ export function autoBalanceRpw(
     if (!fixedBarIdx.has(op.id)) loads[Math.max(0, idx)]! += durMap.get(op.id) ?? 0;
   }
 
-  // Optionally balance off-cycle ops in operator view
+  // Optionally balance off-cycle ops in operator view (preserve Water Spider / virtual bar delegations)
   if (opts.includeOffCycle && opts.view === 'operator') {
+    const virtualIds = new Set(project.kaizen.virtualBars.map(v => v.id));
     const offOps = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
     for (const op of offOps) {
       if (op.fixedStation) continue;
+      const existingMove = project.kaizen.moves[op.id];
+      if (existingMove && (virtualIds.has(existingMove) || existingMove.startsWith('ws-'))) {
+        moves[op.id] = existingMove;
+        continue;
+      }
       const d = computeOpKaizen(project, op, opts.metric, analysis, true).afterSec;
       let bestIdx = 0;
       for (let i = 1; i < barKeys.length; i++) if (loads[i]! < loads[bestIdx]! - EPS) bestIdx = i;

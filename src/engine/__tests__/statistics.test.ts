@@ -269,4 +269,33 @@ describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-O
     expect(referenceBaseSec(a.ops['va'], p.operations[0]!, meth)).toBeCloseTo(13.2, 6);
     expect(referenceBaseSec(a.ops['mc'], p.operations[1]!, meth)).toBeCloseTo(10, 6);
   });
+
+  it('uses Basic MOST sequence as LRT/mean/median/min baseline when n=0 observations exist', async () => {
+    const { referenceBaseSec } = await import('../statistics');
+    const p = proj();
+    p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [
+      op('m1', 1, { category: 'VA', mostCode: 'A1 B0 G1 A1 B0 P3 A0' }), // 60 TMU = 2.16 s
+      op('m2', 2, { category: 'NNVA', scope: 'off_cycle', mostCode: '(A1 B0 P1)*2 F6' }), // 100 TMU = 3.6 s
+    ];
+    p.observations = [];
+    const a = analyze(p);
+    const s1 = a.ops['m1']!;
+    expect(s1.n).toBe(0);
+    expect(s1.manualOverride).toBe(true);
+    expect(s1.lowRepeatability).toBe(false);
+    expect(s1.lrt).toBeCloseTo(2.16, 6);
+    expect(s1.mean).toBeCloseTo(2.16, 6);
+    expect(s1.median).toBeCloseTo(2.16, 6);
+    expect(s1.min).toBeCloseTo(2.16, 6);
+    expect(s1.max).toBeCloseTo(2.16, 6);
+    for (const basis of ['lrt', 'mean', 'median', 'min'] as const) {
+      expect(referenceBaseSec(s1, p.operations[0]!, {
+        referenceBasis: basis, performanceRatingPct: 100, pfdAllowancePct: 0,
+        capacityMeetsPct: 90, capacityNearPct: 100, cvWarningPct: 15, walkingSpeedMps: 1.2, vsmDefaultPace: 'takt',
+      })).toBeCloseTo(2.16, 6);
+    }
+    expect(a.offCycle['m2']!.rawSec).toBeCloseTo(3.6, 6);
+    expect(a.offCycle['m2']!.source).toBe('manual');
+  });
 });

@@ -64,6 +64,10 @@ export function Phase1Workspace() {
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
       <div className="row" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
+        <div className="seg" role="group" aria-label="Capture mode">
+          <button type="button" id="btn-mode-video" className="on">🎬 Video Mode</button>
+          <button type="button" id="btn-switch-live" onClick={() => store.setView('live')}>⏱ Live Mode</button>
+        </div>
         <span className="small muted">Layout</span>
         <Seg<Prefs['layout']> label="Workspace layout" value={layout} onChange={v => store.setPrefs({ layout: v })}
           options={[{ v: 'split_v', l: '⬒ Top / Bottom' }, { v: 'split_h', l: '◧ Left / Right' }, { v: 'cinema', l: '▣ Cinema' }]} />

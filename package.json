@@ -1,7 +1,9 @@
 {
   "name": "timestudy",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "description": "100% client-side Lean manufacturing suite: Video & Live Time Study, Yamazumi (Mixed-Model, RPW, Shojinka), PERT/CPM, TWI SOP/SWS, SMED & ROI, REBA/RULA, Spaghetti A*, Mini-VSM & Shift Capacity Planner.",
+  "homepage": "https://sgsmcfe.github.io/TimeStudy/",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Simon Guimas",
   "repository": {

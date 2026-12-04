@@ -1,5 +1,5 @@
 import type { Category, LrtConfig, MethodologyConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
-import { clamp, EPS, safe } from './timeFormat';
+import { clamp, EPS, parseBasicMost, safe } from './timeFormat';
 import { computeTakt } from './capacity';
 
 export interface OpAllowanceOverrides {
@@ -245,6 +245,10 @@ export function analyze(project: Project): Analysis {
       if (manual !== undefined && Number.isFinite(manual) && manual > 0) { raw = manual; source = 'manual'; }
       else if (obs.length) { raw = computeLrt(obs.map(rawDuration), { ...project.lrt, minRepeats: Math.min(project.lrt.minRepeats, 2) }).lrt; source = 'video'; }
       if (op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0) { raw = op.manualLrtOverrideSec; source = 'manual'; }
+      else if (raw <= 0 && op.mostCode) {
+        const most = parseBasicMost(op.mostCode);
+        if (most.valid && most.sec > 0) { raw = most.sec; source = 'manual'; }
+      }
       offCycle[op.id] = { operationId: op.id, rawSec: raw, unitSec: offCycleUnitSec(raw, op.frequencyConfig, taktSec), source, n: obs.length, occurrencesPerPiece: offCycleOccurrencesPerPiece(op.frequencyConfig, taktSec) };
       if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: 0 });
       continue;
@@ -252,7 +256,10 @@ export function analyze(project: Project): Analysis {
     const unitTimes = obs.map(o => unitTime(rawDuration(o), o.batchSize));
     const l = computeLrt(unitTimes, project.lrt);
     const override = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
-    const lrt = override ? op.manualLrtOverrideSec! : l.lrt;
+    const mostFallback = !override && unitTimes.length === 0 && op.mostCode ? parseBasicMost(op.mostCode) : undefined;
+    const hasMostFallback = !!(mostFallback?.valid && mostFallback.sec > 0);
+    const lrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : l.lrt;
+    const effectiveOverride = override || hasMostFallback;
     const thr = lrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
     const outlierIdx = detectOutlierIndices(unitTimes);
     const outlierIds: string[] = [];
@@ -287,13 +294,16 @@ export function analyze(project: Project): Analysis {
       if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
       return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, outlier: isOutlier, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
     });
-    const m = mean(unitTimes);
+    const m = unitTimes.length ? mean(unitTimes) : lrt;
+    const med = unitTimes.length ? median(unitTimes) : lrt;
+    const minVal = unitTimes.length ? Math.min(...unitTimes) : lrt;
+    const maxVal = unitTimes.length ? Math.max(...unitTimes) : lrt;
     const adeq = computeSampleAdequacy(unitTimes, confPct, precPct);
     ops[op.id] = {
       operationId: op.id, n: unitTimes.length, lrt, anchor: l.anchor, clusterSize: l.clusterSize,
-      lowRepeatability: l.lowRepeatability && !override, manualOverride: override,
-      mean: m, median: median(unitTimes), min: unitTimes.length ? Math.min(...unitTimes) : 0, max: unitTimes.length ? Math.max(...unitTimes) : 0,
-      std: stdDev(unitTimes), cv: m > 0 ? (stdDev(unitTimes) / m) * 100 : 0,
+      lowRepeatability: l.lowRepeatability && !effectiveOverride, manualOverride: effectiveOverride,
+      mean: m, median: med, min: minVal, max: maxVal,
+      std: stdDev(unitTimes), cv: unitTimes.length && m > 0 ? (stdDev(unitTimes) / m) * 100 : 0,
       meanExcess: unitTimes.length ? mean(stats.map(s => s.delta)) : 0,
       maxSpread: unitTimes.length ? Math.max(0, Math.max(...unitTimes) - lrt) : 0,
       requiredN: adeq.requiredN, achievedErrorPct: adeq.achievedErrorPct, sampleSufficient: adeq.sampleSufficient, outlierIds,

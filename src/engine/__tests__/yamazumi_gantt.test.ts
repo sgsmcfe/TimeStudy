@@ -217,6 +217,19 @@ describe('Yamazumi', () => {
     const violations = checkPrecedenceViolations(p, moves, { o1: 0, o2: 1 }, k => k);
     expect(violations).toEqual([]);
   });
+
+  it('autoBalanceRpw preserves Water Spider (ws-*) and virtual bar off-cycle delegations', () => {
+    const p = small();
+    p.operations.push(
+      op('off2', 6, { scope: 'off_cycle', category: 'NNVA', defaultOperatorId: 'o1', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 1, manualDurationSec: 30 } }),
+    );
+    p.kaizen.virtualBars = [{ id: 'ws-1', name: 'Water Spider 1' }];
+    p.kaizen.moves = { off: 'ws-1' };
+
+    const moves = autoBalanceRpw(p, { view: 'operator', metric: 'lrt', targetTaktSec: 25, includeOffCycle: true, showMachine: true });
+    expect(moves['off']).toBe('ws-1');
+    expect(['o1', 'o2']).toContain(moves['off2']);
+  });
 });
 
 describe('Gantt', () => {

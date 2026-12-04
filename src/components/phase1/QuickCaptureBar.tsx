@@ -50,7 +50,7 @@ export function QuickCaptureBar() {
   );
 }
 
-function QuickJumpPalette() {
+export function QuickJumpPalette() {
   const { project, ui, store } = useStudy();
   const [query, setQuery] = useState('');
   const [idx, setIdx] = useState(0);

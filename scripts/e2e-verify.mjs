@@ -106,20 +106,23 @@ try {
   await page.waitForSelector('#sel-variant-mode');
   await page.click('#chk-yam-ergo');
   await page.waitForSelector('#table-ergo-exposure');
+  await page.locator('[data-ergo-preset$=":heavy"]').first().click();
   await page.click('#btn-autobalance-rpw');
   await page.screenshot({ path: path.join(SHOTS, '14-yamazumi-mixed-ergo.png') });
 
-  // 5b. Standard Work SOP & SWS
+  // 5b. Standard Work SOP & SWS (with operation snapshot capture)
   await page.click('#nav-sop');
   await page.waitForSelector('#view-sop');
   await page.waitForSelector('#sop-steps-list');
+  await page.locator('[data-sop-capture]').first().click();
   await page.screenshot({ path: path.join(SHOTS, '12-sop.png') });
 
-  // 5c. SMED Studio & Financial ROI
+  // 5c. SMED Studio & Financial ROI (load 4-step template + convert 1 internal -> external + Pit-Crew Gantt)
   await page.click('#nav-smed');
   await page.waitForSelector('#view-smed');
-  await page.click('#btn-add-smed-task');
+  await page.click('#btn-load-smed-template');
   await page.waitForSelector('#table-smed');
+  await page.locator('[data-smed-toggle]').first().click();
   await page.screenshot({ path: path.join(SHOTS, '13-smed-roi.png') });
 
   // 6. Spaghetti Layout
@@ -143,7 +146,7 @@ try {
   if (capRows !== 5) throw new Error(`Expected 5 shift regimes, got ${capRows}`);
   await page.screenshot({ path: path.join(SHOTS, '08-capacity.png') });
 
-  // 8b. PDCA & Action Plan (create action + verify card)
+  // 8b. PDCA & Action Plan (create action + verify card + Diff shortcut)
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
   await page.click('#btn-pdca-new');
@@ -180,10 +183,32 @@ try {
   const stat = fs.statSync(dlPath);
   if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
 
-  // 10. Dark mode + 1280x720 check across Overview, PERT, SOP, SMED, and Settings
+  // 9b. 3-Pillar Navigation + Standalone Live Stopwatch mode (decoupled from video)
+  await page.click('#pillar-pdca');
+  await page.waitForSelector('#view-pdca');
+  await page.click('#btn-pdca-open-diff');
+  await page.waitForSelector('#view-exports');
+  await page.click('#pillar-analyse');
+  await page.waitForSelector('#view-gantt');
+  await page.click('#pillar-analyse');
+  await page.waitForSelector('#view-overview');
+  await page.click('#pillar-mesure');
+  await page.click('#nav-live');
+  await page.waitForSelector('#view-live');
+  await page.waitForSelector('#live-stopwatch-stage');
+  const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+  await page.click('#btn-live-next');
+  await page.evaluate(() => window.__timestudy.media.tick(3.2));
+  await page.click('#btn-live-stop');
+  const obsAfterLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+  if (obsAfterLive !== obsBeforeLive + 1) throw new Error(`Expected Live observation count ${obsBeforeLive + 1}, got ${obsAfterLive}`);
+  await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
+  await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
+
+  // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('#btn-theme');
-  for (const v of ['overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
+  for (const v of ['live', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
     await page.click(`#nav-${v}`);
     await page.waitForSelector(`#view-${v}`);
   }
@@ -193,7 +218,7 @@ try {
   if (errors.length) {
     throw new Error(`Browser errors detected:\n${errors.join('\n')}`);
   }
-  console.log(`E2E PASSED: 15/15 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
+  console.log(`E2E PASSED: 16/16 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
