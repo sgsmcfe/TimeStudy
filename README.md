@@ -125,6 +125,9 @@ Required Notice: Copyright (C) 2026 Simon Guimas (https://github.com/sgsmcfe/Tim
 Licensor Line of Business: TimeStudy — Lean Video Time Study, Yamazumi, Spaghetti, SMED, SOP/SWS, Ergonomics & Industrial Engineering Software (https://sgsmcfe.github.io/TimeStudy/)
 ```
 
+### AI & Text/Data Mining (TDM) Opt-Out
+Pursuant to Article 4 of EU Directive 2019/790 (DSM), all rights are expressly reserved against automated text and data mining (TDM), AI/ML model training, and AI-assisted competing code reproduction from this repository and its documentation (`docs/`). Machine-readable reservations are published in [`NOTICE`](NOTICE), [`index.html`](index.html) (`tdm-reservation`), and [`public/robots.txt`](public/robots.txt).
+
 ### Commercial Licensing
 If you wish to resell, rebrand, embed TimeStudy into a commercial/competing product or SaaS, or use the documentation in commercial training or consulting materials, a commercial license is available upon request:
 - **GitHub**: [github.com/sgsmcfe](https://github.com/sgsmcfe)

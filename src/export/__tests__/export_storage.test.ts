@@ -15,6 +15,10 @@ describe('excel export', () => {
     expect(raw.length).toBeGreaterThan(100);
     const cap = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets['Capacity & Shifts']!, { header: 1 });
     expect(JSON.stringify(cap)).toContain('3×8');
+    expect(wb.Props?.Title).toContain('TimeStudy');
+    expect(wb.Props?.Keywords).toContain('Simon Guimas');
+    expect(wb.Props?.Comments).toContain('PolyForm Shield');
+    expect(wb.Props?.Company).toContain('sgsmcfe/TimeStudy');
   });
   it('does not crash on an empty project', () => {
     const wb = XLSX.read(workbookToBuffer(buildStudyWorkbook(emptyProject('x'))), { type: 'array' });
