@@ -3,6 +3,7 @@ import { downloadSvgAsPng } from '../export/imageExport';
 import { Icon } from './Icons';
 
 export const CAT_COLOR: Record<string, string> = { VA: 'var(--va)', NNVA: 'var(--nnva)', MUDA: 'var(--muda)', MACHINE: 'var(--machine)', OFFCYCLE: 'var(--offcycle)' };
+export const CAT_BAR_FG: Record<string, string> = { VA: 'var(--bar-fg-va)', NNVA: 'var(--bar-fg-nnva)', MUDA: 'var(--bar-fg-muda)', MACHINE: 'var(--bar-fg-machine)', OFFCYCLE: 'var(--bar-fg-offcycle)' };
 export const CAT_LABEL: Record<string, string> = { VA: 'Value-Added', NNVA: 'Necessary NVA', MUDA: 'Muda (waste)', MACHINE: 'Machine', OFFCYCLE: 'Off-cycle' };
 
 export function Kpi({ label, value, tone, sub, id }: { label: string; value: ReactNode; tone?: 'good' | 'warn' | 'bad'; sub?: ReactNode; id?: string }) {

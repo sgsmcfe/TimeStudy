@@ -1,7 +1,7 @@
 @media print {
   @page { size: A3 landscape; margin: 12mm; }
   html, body, #root { height: auto; overflow: visible; background: #fff !important; }
-  body { color: #1f1d19; }
+  body { color: #141311; }
   .sidebar, .topbar, .toast, .pip, .no-print, .chart-frame .tools, .btn, .tabs { display: none !important; }
   .app { display: block !important; height: auto; }
   .main, .content { display: block; overflow: visible !important; padding: 0 !important; }
@@ -11,19 +11,23 @@
   :root, [data-theme='dark'] {
     --bg: #fff;
     --panel: #fff;
-    --panel-2: #f6f4ef;
-    --text: #1f1d19;
-    --text-2: #4a453c;
-    --text-3: #756e61;
-    --border: #cfc8ba;
-    --border-strong: #b4ab9a;
-    --accent: #1d3557;
-    --va: #2d6a4f;
-    --nnva: #b87d14;
-    --muda: #b83227;
-    --machine: #3a6ea5;
-    --offcycle: #6b4e71;
-    --takt: #b83227;
+    --panel-2: #f4f1ea;
+    --zebra: #f9f7f2;
+    --text: #141311;
+    --text-2: #3a3630;
+    --text-3: #555047;
+    --border: #9e978a;
+    --border-strong: #6b655c;
+    --accent: #1746a2;
+    --va: #0d7f4d;
+    --nnva: #b45309;
+    --muda: #cf221c;
+    --machine: #0369a1;
+    --offcycle: #6d28d9;
+    --takt: #c81e1e;
+    --ok: #0c6b41;
+    --warn: #9a4d00;
+    --bad: #b91c1c;
     color-scheme: light;
   }
 }

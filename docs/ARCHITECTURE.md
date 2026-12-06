@@ -36,7 +36,7 @@ src/
 │   ├── mediaController.ts           # Unified <video>, virtual clock & Live Stopwatch playback controller
 │   ├── videoSnapshot.ts             # Operation-aware capture (offscreen video seek, stage, shop-floor diagram) & photo upload scaling
 │   └── privacyBlur.ts               # Client-side irreversible 14×14 px mosaic privacy pixelation
-├── styles/                          # Kaizen A3 vanilla CSS (tokens.css light + warm sumi dark, app.css, print.css A3)
+├── styles/                          # Kaizen A3 High-Contrast vanilla CSS (tokens.css WCAG AA/AAA light + deep sumi dark, app.css sans-serif, print.css A3)
 └── components/
     ├── Icons.tsx                    # Zero-dependency 1.5px engineering SVG icon set & Kaizen A3 BrandMark
     ├── Sidebar.tsx, common.tsx

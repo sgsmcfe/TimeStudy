@@ -2,14 +2,14 @@ import type { MudaTag, Project, ShiftRegime, TaktConfig, LrtConfig, KaizenState,
 import { SCHEMA_VERSION } from '../types/domain';
 
 export const BUILTIN_MUDA: MudaTag[] = [
-  { id: 'muda-transport', name: 'Transport', color: '#3a6ea5', builtin: true },
-  { id: 'muda-inventory', name: 'Inventory', color: '#b87d14', builtin: true },
-  { id: 'muda-motion', name: 'Motion', color: '#b83227', builtin: true },
-  { id: 'muda-waiting', name: 'Waiting', color: '#6b4e71', builtin: true },
-  { id: 'muda-overproduction', name: 'Overproduction', color: '#2b7a78', builtin: true },
-  { id: 'muda-overprocessing', name: 'Over-processing', color: '#5c7a3b', builtin: true },
-  { id: 'muda-defects', name: 'Defects / Rework', color: '#a82820', builtin: true },
-  { id: 'muda-talent', name: 'Non-Utilized Talent / Search', color: '#6b655c', builtin: true },
+  { id: 'muda-transport', name: 'Transport', color: '#0369a1', builtin: true },
+  { id: 'muda-inventory', name: 'Inventory', color: '#b45309', builtin: true },
+  { id: 'muda-motion', name: 'Motion', color: '#cf221c', builtin: true },
+  { id: 'muda-waiting', name: 'Waiting', color: '#6d28d9', builtin: true },
+  { id: 'muda-overproduction', name: 'Overproduction', color: '#0f766e', builtin: true },
+  { id: 'muda-overprocessing', name: 'Over-processing', color: '#4d7c0f', builtin: true },
+  { id: 'muda-defects', name: 'Defects / Rework', color: '#b91c1c', builtin: true },
+  { id: 'muda-talent', name: 'Non-Utilized Talent / Search', color: '#475569', builtin: true },
 ];
 
 export const DEFAULT_REGIMES: ShiftRegime[] = [

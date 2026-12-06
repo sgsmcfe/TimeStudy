@@ -83,7 +83,7 @@ TimeStudy clearly separates shop-floor measurement from analytics and action pla
 - **Standard Work & SOP (TWI / SWS)**:
   - Capture an operation snapshot straight from `#view-sop` (offscreen video frame seek, live mounted stage, or automated shop-floor station diagram) or **Upload photo**.
   - Protect operator privacy with 1-click **Blur zone** or interactive **▦ Drag Blur** rectangle (`14×14 px` irreversible mosaic), place numbered **+ Callout** pins on key inspection spots, manage **Document Control** (`Draft / Reviewed / Approved`), link `+ PDCA`, or switch to the printable **Standardized Work Sheet (SWS)**.
-- **Exports, Kaizen A3 Visual Identity & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect KPI deltas & per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)**, backup `.timestudy.json`, export 2× PNG charts, toggle between Kaizen A3 Engineering Paper light mode and Warm Sumi dark mode in the sidebar footer, or print A3 landscape PDF (**Presentation (A3)**).
+- **Exports, Kaizen A3 High-Contrast Visual Identity & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect KPI deltas & per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)**, backup `.timestudy.json`, export 2× PNG charts, toggle between Kaizen A3 High-Contrast Engineering Paper light mode and Deep Sumi dark mode in the sidebar footer, or print A3 landscape PDF (**Presentation (A3)**).
 
 ---
 

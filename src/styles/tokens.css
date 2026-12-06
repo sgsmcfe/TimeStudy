@@ -1,116 +1,141 @@
 :root {
-  /* Kaizen A3 — Japanese Engineering Paper & Sumi Ink (Light) */
-  --bg: #f6f2ea;
-  --panel: #fffdf9;
-  --panel-2: #f2ede2;
-  --sidebar: #f9f6f0;
-  --border: #e2dbcd;
-  --border-strong: #c8bea8;
+  /* Kaizen A3 High-Contrast — Japanese Engineering Paper (WCAG AA/AAA Light) */
+  --bg: #e7e1d5;
+  --panel: #ffffff;
+  --panel-2: #f4f1ea;
+  --zebra: #f9f7f2;
+  --sidebar: #f1ede4;
+  --border: #beb5a5;
+  --border-strong: #7d766b;
 
-  --text: #1f1d19;
-  --text-2: #5c564b;
-  --text-3: #8a8375;
+  --text: #141311;
+  --text-2: #3a3630;
+  --text-3: #555047;
 
-  /* Indigo Aizome ink accent */
-  --accent: #1d3557;
-  --accent-hover: #152843;
-  --accent-contrast: #fffdf9;
-  --accent-soft: #e7edf5;
+  --disabled-bg: #ece8df;
+  --disabled-text: #555047;
 
-  /* Mineral pigment Lean semantics */
-  --va: #2d6a4f;
-  --nnva: #b87d14;
-  --muda: #b83227;
-  --machine: #3a6ea5;
-  --offcycle: #6b4e71;
-  --takt: #b83227;
+  /* Crisp Ink Blue Accent */
+  --accent: #1746a2;
+  --accent-hover: #103580;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e3ecfb;
 
-  --ok: #2d6a4f;
-  --warn: #b87d14;
-  --bad: #b83227;
+  /* Vivid shop-floor / projector Lean semantic fills */
+  --va: #0d7f4d;
+  --nnva: #e08200;
+  --muda: #cf221c;
+  --machine: #0369a1;
+  --offcycle: #6d28d9;
+  --takt: #c81e1e;
 
-  /* Semantic soft badge surfaces */
-  --va-soft: #e4efe9;
-  --va-ink: #1e4d38;
-  --nnva-soft: #f6ecd8;
-  --nnva-ink: #7d540b;
-  --muda-soft: #f6e2e0;
-  --muda-ink: #862119;
-  --machine-soft: #e4eef7;
-  --machine-ink: #244b75;
-  --offcycle-soft: #eee8f0;
-  --offcycle-ink: #4a344f;
+  /* Dedicated readable text inks on #ffffff */
+  --ok: #0c6b41;
+  --warn: #9a4d00;
+  --bad: #b91c1c;
 
-  /* Phase 1 Video & Transport stage (warm sumi ink) */
-  --stage-bg: #161512;
-  --transport-bg: #211f1b;
-  --transport-surface: #2d2a25;
-  --transport-border: #403b34;
-  --transport-text: #ece7dc;
-  --transport-muted: #a69f92;
+  /* Timeline / Gantt foreground text colors on category fills */
+  --bar-fg-va: #ffffff;
+  --bar-fg-nnva: #141311;
+  --bar-fg-muda: #ffffff;
+  --bar-fg-machine: #ffffff;
+  --bar-fg-offcycle: #ffffff;
 
-  --shadow: 0 1px 2px rgba(31, 29, 25, .04), 0 2px 6px rgba(31, 29, 25, .03);
-  --shadow-lg: 0 10px 30px rgba(31, 29, 25, .18);
+  /* High-contrast semantic badge surfaces (AAA >= 8.4:1) */
+  --va-soft: #dcf5e7;
+  --va-ink: #094c2e;
+  --nnva-soft: #fef0d1;
+  --nnva-ink: #6b3800;
+  --muda-soft: #fde3e1;
+  --muda-ink: #7f1414;
+  --machine-soft: #dff0fc;
+  --machine-ink: #08446e;
+  --offcycle-soft: #ede6fe;
+  --offcycle-ink: #461b93;
+
+  /* Phase 1 Video & Transport stage (high-contrast warm charcoal) */
+  --stage-bg: #12110f;
+  --transport-bg: #1c1a17;
+  --transport-surface: #2c2823;
+  --transport-border: #595247;
+  --transport-text: #f5f2eb;
+  --transport-muted: #c2bab0;
+
+  --shadow: 0 1px 3px rgba(20, 19, 17, .08);
+  --shadow-lg: 0 12px 32px rgba(20, 19, 17, .22);
   --radius: 6px;
   --radius-sm: 4px;
 
-  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Liberation Serif", serif;
-  --font: "IBM Plex Sans", "Helvetica Neue", "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "IBM Plex Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 
-  --sidebar-w: 240px;
+  --sidebar-w: 248px;
   --sidebar-w-collapsed: 58px;
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  /* Kaizen A3 — Warm Sumi Ink Studio (Dark) */
-  --bg: #161512;
-  --panel: #1e1c18;
+  /* Kaizen A3 High-Contrast — Deep Sumi Ink Studio (WCAG AA/AAA Dark) */
+  --bg: #0e0d0b;
+  --panel: #1c1a17;
   --panel-2: #26231e;
-  --sidebar: #1a1815;
-  --border: #343029;
-  --border-strong: #4a443b;
+  --zebra: #211f1b;
+  --sidebar: #151310;
+  --border: #4f483e;
+  --border-strong: #7a7266;
 
-  --text: #eeeae0;
-  --text-2: #b3ac9e;
-  --text-3: #837c6f;
+  --text: #f5f2eb;
+  --text-2: #d6d0c4;
+  --text-3: #b3ab9c;
 
-  --accent: #7ea3cc;
-  --accent-hover: #95b6da;
-  --accent-contrast: #12161c;
-  --accent-soft: rgba(126, 163, 204, .16);
+  --disabled-bg: #26231e;
+  --disabled-text: #b3ab9c;
 
-  --va: #4ba37b;
-  --nnva: #d9a036;
-  --muda: #dc5b50;
-  --machine: #5f99cf;
-  --offcycle: #9b7ca3;
-  --takt: #e36257;
+  --accent: #7eb6ff;
+  --accent-hover: #9bc6ff;
+  --accent-contrast: #0b1424;
+  --accent-soft: #1b2d47;
 
-  --ok: #4ba37b;
-  --warn: #d9a036;
-  --bad: #dc5b50;
+  /* Vivid shop-floor / projector Lean semantic fills */
+  --va: #22b573;
+  --nnva: #f59e0b;
+  --muda: #f04438;
+  --machine: #38a3f1;
+  --offcycle: #a78bfa;
+  --takt: #ff5a52;
 
-  --va-soft: rgba(75, 163, 123, .18);
-  --va-ink: #8fd6b4;
-  --nnva-soft: rgba(217, 160, 54, .18);
-  --nnva-ink: #f2cb7a;
-  --muda-soft: rgba(220, 91, 80, .18);
-  --muda-ink: #f5a19a;
-  --machine-soft: rgba(95, 153, 207, .18);
-  --machine-ink: #a3c9ec;
-  --offcycle-soft: rgba(155, 124, 163, .18);
-  --offcycle-ink: #cfb7d6;
+  /* Bright legible KPI & status text inks on #1c1a17 */
+  --ok: #4ade98;
+  --warn: #fbbf24;
+  --bad: #ff736a;
 
-  --stage-bg: #100f0d;
-  --transport-bg: #1b1916;
-  --transport-surface: #282520;
-  --transport-border: #3d3830;
-  --transport-text: #eeeae0;
-  --transport-muted: #9e978a;
+  /* Timeline foreground text colors on vivid fills */
+  --bar-fg-va: #0e0d0b;
+  --bar-fg-nnva: #0e0d0b;
+  --bar-fg-muda: #0e0d0b;
+  --bar-fg-machine: #0e0d0b;
+  --bar-fg-offcycle: #0e0d0b;
 
-  --shadow: 0 1px 2px rgba(0, 0, 0, .35);
-  --shadow-lg: 0 12px 36px rgba(0, 0, 0, .55);
+  /* High-contrast semantic badge surfaces (AAA >= 8.9:1) */
+  --va-soft: #123526;
+  --va-ink: #8ef0bd;
+  --nnva-soft: #3b2809;
+  --nnva-ink: #ffd97d;
+  --muda-soft: #3d1614;
+  --muda-ink: #ffb4ae;
+  --machine-soft: #102d44;
+  --machine-ink: #9cd4ff;
+  --offcycle-soft: #2c1e4a;
+  --offcycle-ink: #d8c4ff;
+
+  --stage-bg: #0b0a09;
+  --transport-bg: #181613;
+  --transport-surface: #28241f;
+  --transport-border: #595247;
+  --transport-text: #f5f2eb;
+  --transport-muted: #c2bab0;
+
+  --shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 12px 36px rgba(0, 0, 0, .65);
   color-scheme: dark;
 }

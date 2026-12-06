@@ -52,7 +52,7 @@ export function YamazumiView() {
   const ergoColors = useMemo(() => {
     if (!colorByErgo) return undefined;
     const map: Record<string, string> = {};
-    for (const op of project.operations) map[op.id] = op.ergo ? computeReba(op.ergo).color : '#94a3b8';
+    for (const op of project.operations) map[op.id] = op.ergo ? computeReba(op.ergo).color : '#57534e';
     return map;
   }, [colorByErgo, project.operations]);
   const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
@@ -198,8 +198,8 @@ export function YamazumiView() {
             onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
         </ChartFrame>
         <Legend items={colorByErgo
-          ? [{ label: 'REBA 1–3 Low', color: '#2d6a4f' }, { label: 'REBA 4–7 Med', color: '#b87d14' }, { label: 'REBA 8–10 High', color: '#c4622d' }, { label: 'REBA ≥11 Very High', color: '#b83227' }, { label: 'Unassessed', color: '#8a8375' }, { label: 'Takt', color: 'var(--takt)' }]
-          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(184,50,39,.32)' }, { label: 'Takt', color: 'var(--takt)' }]} />
+          ? [{ label: 'REBA 1–3 Low', color: '#0d7f4d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
+          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
       </Card>
       {future ? (
         <>

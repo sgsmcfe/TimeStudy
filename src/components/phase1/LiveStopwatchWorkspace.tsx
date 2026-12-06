@@ -100,7 +100,7 @@ export function LiveStopwatchWorkspace() {
           <div className="live-stage" id="live-stopwatch-stage">
             <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <span className="badge" style={{ background: m.playing ? 'rgba(75,163,123,.22)' : 'rgba(166,159,146,.16)', color: m.playing ? '#8fd6b4' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
+                <span className="badge" style={{ background: m.playing ? 'rgba(34,181,115,.22)' : 'rgba(194,186,176,.16)', color: m.playing ? '#8ef0bd' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
                   <Icon name="stopwatch" size={12} /> LIVE GEMBA STOPWATCH {m.playing ? '· RUNNING' : '· PAUSED'}
                 </span>
                 <div className="mono" id="live-clock-display" style={{ fontSize: 44, fontWeight: 700, letterSpacing: 1, marginTop: 4 }}>{timecode(m.time)}</div>
@@ -114,16 +114,16 @@ export function LiveStopwatchWorkspace() {
                     Laps: <b>{sessionObs.length}</b> · Cycles: <b>{completedCycles}</b>
                   </span>
                   {takt.taktSec > 0 ? (
-                    <span className="badge" style={{ background: 'var(--transport-surface)', color: '#f5a19a', borderColor: 'var(--transport-border)' }}>
+                    <span className="badge" style={{ background: 'var(--transport-surface)', color: '#ffb4ae', borderColor: 'var(--transport-border)' }}>
                       Takt: <b>{fmt(takt.taktSec)}</b>
                     </span>
                   ) : null}
                 </div>
                 {openOp ? (
-                  <div className="row" style={{ marginTop: 6, background: 'rgba(184,50,39,.22)', border: '1px solid rgba(220,91,80,.45)', padding: '5px 12px', borderRadius: 4 }}>
+                  <div className="row" style={{ marginTop: 6, background: 'rgba(240,68,56,.22)', border: '1px solid rgba(255,115,106,.55)', padding: '5px 12px', borderRadius: 4 }}>
                     <span className="rec-dot" />
-                    <span style={{ color: '#f5a19a' }}>Recording: <b>{openOp.name}</b></span>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: '#fffdf9' }}>{elapsed.toFixed(1)} s</span>
+                    <span style={{ color: '#ffb4ae' }}>Recording: <b>{openOp.name}</b></span>
+                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
                   </div>
                 ) : (
                   <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 6 }}>Ready — press Enter, click Start, or tap any operation card below</span>

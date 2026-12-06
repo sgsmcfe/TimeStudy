@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { opsForOperator, sortedOps } from '../../state/actions';
-import { CAT_COLOR, Check, Seg } from '../common';
+import { CAT_BAR_FG, CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
 import { timecode } from '../../engine/timeFormat';
 import type { Observation } from '../../types/domain';
@@ -178,11 +178,13 @@ export function MultiTrackTimeline() {
                 <div style={{ position: 'relative', width }} onClick={e => { if (e.target === e.currentTarget) seekAt(e.clientX, e.currentTarget); }}>
                   {l.obs.map(o => {
                     const opx = opById.get(o.operationId);
-                    const bg = ui.groupBy === 'operation' ? operatorColor(o.operatorId) : CAT_COLOR[opx?.scope === 'off_cycle' ? 'OFFCYCLE' : opx?.category ?? 'VA'];
+                    const catKey = opx?.scope === 'off_cycle' ? 'OFFCYCLE' : opx?.category ?? 'VA';
+                    const bg = ui.groupBy === 'operation' ? operatorColor(o.operatorId) : CAT_COLOR[catKey];
+                    const fg = ui.groupBy === 'operation' ? '#ffffff' : (CAT_BAR_FG[catKey] ?? '#ffffff');
                     const sel = ui.selectedObsId === o.id;
                     return (
                       <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''}`} data-obs={o.id}
-                        style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, lineHeight: `${ROW_H - 6}px` }}
+                        style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, color: fg, lineHeight: `${ROW_H - 6}px` }}
                         title={`${opx?.name ?? ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)} s)${o.mudaTagIds.length ? ' · Muda' : ''}`}
                         onPointerDown={e => startDrag(e, o, 'move')} onDoubleClick={() => store.media.seek(o.startSec)}>
                         {o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}

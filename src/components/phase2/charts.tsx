@@ -51,7 +51,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
               if (svg.__drag && onDropOp && svg.__drag.fromBar !== b.key) { onDropOp(svg.__drag.opId, b.key); }
               delete svg.__drag;
             }}>
-            <rect x={cx - (iw / bars.length) / 2} y={m.t} width={iw / bars.length} height={ih} fill={highlightKey === b.key ? 'rgba(220,38,38,.06)' : 'transparent'} />
+            <rect x={cx - (iw / bars.length) / 2} y={m.t} width={iw / bars.length} height={ih} fill={highlightKey === b.key ? 'color-mix(in srgb, var(--muda) 10%, transparent)' : 'transparent'} />
             {segs}
             {b.variation > 0 ? <rect x={x} y={y(acc + b.variation)} width={bw} height={varH} fill="url(#hatch)" stroke="var(--muda)" strokeDasharray="3 2"><title>{`Variation — ${fmt(b.variation)}`}</title></rect> : null}
             {hasWhisker ? (
@@ -64,11 +64,11 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
             ) : null}
             <text x={cx} y={y(b.total) - 6} textAnchor="middle" style={{ fontWeight: 700, fill: b.total > taktSec && taktSec > 0 ? 'var(--bad)' : 'var(--text)' }}>{fmt(b.total)}</text>
             <text x={cx} y={H - m.b + 16} textAnchor="middle">{trunc(b.label, 18)}</text>
-            {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 30} textAnchor="middle" style={{ fontSize: 10 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
+            {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 31} textAnchor="middle" style={{ fontSize: 11.5 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
           </g>
         );
       })}
-      <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(244,63,94,.12)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--muda)" strokeWidth="2" /></pattern></defs>
+      <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="color-mix(in srgb, var(--muda) 18%, transparent)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--muda)" strokeWidth="2" /></pattern></defs>
       {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><text x={W - m.r} y={y(taktSec) - 5} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
       {targetSec && targetSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(targetSec)} y2={y(targetSec)} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" /><text x={m.l + 4} y={y(targetSec) - 4} style={{ fill: 'var(--warn)' }}>Target {fmt(targetSec)}</text></g> : null}
     </svg>
@@ -114,7 +114,7 @@ export function DispersionChart({ ops, opName, fmt, onPick, id }: { ops: OpStats
             <line x1={x(o.min)} x2={x(o.max)} y1={cy} y2={cy} stroke="var(--border-strong)" strokeWidth={6} strokeLinecap="round" />
             <line x1={x(o.lrt)} x2={x(o.lrt)} y1={cy - 9} y2={cy + 9} stroke="var(--va)" strokeWidth={3}><title>{`LRT ${fmt(o.lrt)}`}</title></line>
             {o.obs.map(s => (
-              <circle key={s.id} cx={x(s.unitSec)} cy={cy} r={4.5} fill={s.mudaTagIds.length ? 'var(--muda)' : s.unexplained ? 'var(--warn)' : 'var(--accent)'} stroke="#fff" strokeWidth={1}
+              <circle key={s.id} cx={x(s.unitSec)} cy={cy} r={5} fill={s.mudaTagIds.length ? 'var(--muda)' : s.unexplained ? 'var(--warn)' : 'var(--accent)'} stroke="var(--panel)" strokeWidth={1.2}
                 style={{ cursor: onPick ? 'pointer' : undefined }} onClick={() => onPick?.(s.id, o.operationId)}>
                 <title>{`${fmt(s.unitSec)} (Δ ${fmt(s.delta)})${s.mudaTagIds.length ? ' · Muda tagged' : s.unexplained ? ' · UNEXPLAINED' : ''}`}</title>
               </circle>
@@ -163,14 +163,14 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar,
         const y0 = yAcc; yAcc += heights[i]!;
         return (
           <g key={l.key}>
-            <rect x={0} y={y0} width={W} height={heights[i]} fill={i % 2 ? 'var(--panel-2)' : 'transparent'} opacity={0.6} />
+            <rect x={0} y={y0} width={W} height={heights[i]} fill={i % 2 ? 'var(--zebra)' : 'transparent'} opacity={1} />
             <text x={m.l - 8} y={y0 + heights[i]! / 2 + 4} textAnchor="end">{trunc(l.label, 28)}</text>
             {l.suffix ? <text x={W - m.r + 6} y={y0 + heights[i]! / 2 + 4}>{l.suffix}</text> : null}
             {l.bars.map((b, j) => {
               const bx = x(Math.max(from, b.start)); const bwid = Math.max(2, x(Math.min(to, b.end)) - bx);
               if (b.end < from || b.start > to) return null;
-              return <rect key={b.id ?? j} data-gantt-bar={b.id} x={bx} y={y0 + 4 + (b.row ?? 0) * rowH} width={bwid} height={rowH - 4} rx={3} fill={b.color} opacity={b.dashed ? 0.55 : 0.92}
-                stroke={b.dashed ? 'var(--text)' : 'rgba(0,0,0,.2)'} strokeDasharray={b.dashed ? '4 2' : undefined}
+              return <rect key={b.id ?? j} data-gantt-bar={b.id} x={bx} y={y0 + 4 + (b.row ?? 0) * rowH} width={bwid} height={rowH - 4} rx={3} fill={b.color} opacity={b.dashed ? 0.72 : 1}
+                stroke={b.dashed ? 'var(--text)' : 'rgba(20,19,17,.28)'} strokeDasharray={b.dashed ? '4 2' : undefined}
                 style={{ cursor: onMoveBar && b.id ? 'grab' : b.onClick ? 'pointer' : undefined }}
                 onPointerDown={e => {
                   if (!onMoveBar || !b.id) return;
