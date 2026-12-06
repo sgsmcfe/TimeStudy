@@ -5,6 +5,7 @@ import {
   removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch,
 } from '../../state/actions';
 import { Check, NumField } from '../common';
+import { Icon } from '../Icons';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
@@ -63,9 +64,9 @@ function ObservationInspector() {
       <div className="row wrap">
         <button className="btn sm" title="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ← playhead</button>
         <button className="btn sm" title="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ← playhead</button>
-        <button className="btn sm" title="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}>✂ Split</button>
+        <button className="btn sm" title="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
       </div>
-      <div className="col" id="obs-segment-link" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+      <div className="col" id="obs-segment-link" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 4, gap: 6 }}>
         <div className="row wrap">
           <label className="field">Cycle #<NumField id="obs-cycle" int min={1} width={64} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
           <span className="spacer" />
@@ -74,7 +75,7 @@ function ObservationInspector() {
             const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
             return (
               <span className="row small">
-                <span className="badge good">🔗 {group.length} parts · {total.toFixed(1)} s</span>
+                <span className="badge good"><Icon name="link" size={11} /> {group.length} parts · {total.toFixed(1)} s</span>
                 <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
               </span>
             );
@@ -157,7 +158,7 @@ function ObservationInspector() {
       <div className="row">
         <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />
         <span className="spacer" />
-        <button className="btn sm danger" id="btn-delete-obs" onClick={() => store.removeObs(o.id)}>🗑 Delete</button>
+        <button className="btn sm danger" id="btn-delete-obs" onClick={() => store.removeObs(o.id)}><Icon name="trash" size={13} /> Delete</button>
       </div>
       <p className="small faint">{timecode(o.startSec)} → {timecode(o.endSec)} · cycle #{(o.cycleIndex ?? 0) + 1}</p>
     </div>
@@ -197,7 +198,7 @@ function OperationsTab() {
       </div>
       <h4>Import operations × cycles (.xlsx / .csv)</h4>
       <div className="row wrap">
-        <label className="btn sm">📊 Import matrix (chained cycles)
+        <label className="btn sm"><Icon name="table" size={13} /> Import matrix (chained cycles)
           <input type="file" accept=".xlsx,.xls,.csv,.tsv" hidden onChange={async e => {
             const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
             const isText = /\.(csv|tsv|txt)$/i.test(f.name);
@@ -320,7 +321,7 @@ function OperationEditor({ op }: { op: Operation }) {
       ) : null}
       <div className="row wrap">
         <button type="button" className="btn sm" onClick={() => setShowErgo(v => !v)}>
-          🦴 Ergonomics {reba.assessed ? `(REBA ${reba.finalScore} · RULA ${rula.finalScore})` : '(Assess)'}
+          <Icon name="ergo" size={13} /> Ergonomics {reba.assessed ? `(REBA ${reba.finalScore} · RULA ${rula.finalScore})` : '(Assess)'}
         </button>
         <button type="button" className="btn sm" onClick={async () => {
           const snap = await captureStageSnapshot({ maxWidth: 720, fallbackLabel: op.name, autoBlurFaces: true });
@@ -328,7 +329,7 @@ function OperationEditor({ op }: { op: Operation }) {
             up({ sop: { ...(op.sop ?? {}), snapshotDataUrl: snap.dataUrl, snapshotTimeSec: store.media.state.time, facesBlurred: snap.blurredCount > 0 } });
             store.toast('SOP snapshot saved');
           }
-        }}>📸 Capture SOP Frame</button>
+        }}><Icon name="camera" size={13} /> Capture SOP Frame</button>
       </div>
       {showErgo ? (
         <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>

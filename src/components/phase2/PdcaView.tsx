@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, Check, Empty, Kpi, Seg, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { computeYamazumi, computeSimulatedPareto } from '../../engine/yamazumi';
 import { computeKaizenRoi } from '../../engine/smed';
 import { defaultCosting } from '../../data/defaults';
@@ -67,7 +68,7 @@ export function PdcaView() {
       {pageTitle('PDCA & Action Plan', 'Centralized continuous improvement plan — every action links directly to operations or Muda categories and drives the Kaizen Simulation & ROI')}
       <div className="kpis">
         <Kpi label="Total PDCA actions" value={pdcaList.length} sub={`${openCount} open · ${closedCount} standardized (A)`} />
-        <Kpi label="Active in simulation" value={simCount} tone={simCount ? 'good' : undefined} sub="checked ☑ Sim" />
+        <Kpi label="Active in simulation" value={simCount} tone={simCount ? 'good' : undefined} sub="checked Sim" />
         <Kpi label="Bottleneck impact" value={`${fmt(yamCur.kpis.bottleneckSec)} → ${fmt(yamFut.kpis.bottleneckSec)}`} tone={bnGain > 0 ? 'good' : undefined} sub={bnGain > 0 ? `-${fmt(bnGain)} gained` : 'no bottleneck gain yet'} />
         <Kpi label="Simulated Muda reduction" value={fmt(mudaGain)} tone={mudaGain > 0 ? 'good' : undefined} sub={`out of ${fmt(a.totalLostSec)} lost`} />
         <Kpi label="Annual ROI (est.)" value={`${fmtInt(roi.totalAnnualSavings)} ${currency}/yr`} tone={roi.totalAnnualSavings > 0 ? 'good' : undefined} sub={roi.paybackMonths > 0 ? `Payback ${roi.paybackMonths.toFixed(1)} mo` : `CapEx ${fmtInt(roi.totalCapex)} ${currency}`} />
@@ -98,7 +99,7 @@ export function PdcaView() {
                   <input type="text" className="grow" aria-label="PDCA title" value={act.title} onChange={e => store.updatePdcaAction(act.id, { title: e.target.value })} placeholder="Describe the Kaizen improvement…" />
                   <input type="text" style={{ width: 120 }} aria-label="Owner" value={act.owner} onChange={e => store.updatePdcaAction(act.id, { owner: e.target.value })} placeholder="Owner" />
                   <input type="text" style={{ width: 105 }} aria-label="Due date" value={act.dueDate} onChange={e => store.updatePdcaAction(act.id, { dueDate: e.target.value })} placeholder="YYYY-MM-DD" />
-                  <button type="button" className="btn sm ghost danger" aria-label="Delete PDCA action" onClick={() => store.deletePdcaAction(act.id)}>🗑</button>
+                  <button type="button" className="btn sm ghost danger" aria-label="Delete PDCA action" onClick={() => store.deletePdcaAction(act.id)}><Icon name="trash" size={13} /></button>
                 </div>
                 <div className="row wrap" style={{ marginTop: 8 }}>
                   <label className="row small muted">Target Muda

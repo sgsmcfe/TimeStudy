@@ -4,6 +4,7 @@ import { analyze, type Analysis } from '../../engine/statistics';
 import type { Project } from '../../types/domain';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from '../phase1/SyntheticStage';
+import { Icon } from '../Icons';
 
 const cache = new WeakMap<Project, Analysis>();
 export function getAnalysis(p: Project): Analysis {
@@ -60,16 +61,16 @@ export function PipVideoModal() {
         }}>{video?.isLiveStopwatch ? 'Open in Live' : 'Open in timeline'}</button>
         <button className="btn sm" id="pip-close" aria-label="Close clip" onClick={() => store.setPip(null)}>✕</button>
       </header>
-      <div style={{ background: '#000', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}>
-        {!video ? <span style={{ color: '#ccc' }}>Video removed</span>
+      <div style={{ background: 'var(--stage-bg)', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}>
+        {!video ? <span style={{ color: 'var(--transport-muted)' }}>Video removed</span>
           : video.isLiveStopwatch ? (
-            <div style={{ color: '#e2e8f0', padding: 16, textAlign: 'center', display: 'grid', gap: 6 }}>
-              <span className="badge accent" style={{ justifySelf: 'center' }}>⏱ Live Stopwatch Observation</span>
+            <div style={{ color: 'var(--transport-text)', padding: 16, textAlign: 'center', display: 'grid', gap: 6 }}>
+              <span className="badge" style={{ justifySelf: 'center', background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}><Icon name="stopwatch" size={12} /> Live Stopwatch Observation</span>
               <b style={{ fontSize: 14 }}>{video.name}</b>
-              <span className="small" style={{ color: '#94a3b8' }}>
+              <span className="small" style={{ color: 'var(--transport-muted)' }}>
                 {op?.name ?? 'Operation'} · {(pip.endSec - pip.startSec).toFixed(1)} s ({timecode(pip.startSec)} → {timecode(pip.endSec)})
               </span>
-              <span className="small" style={{ color: '#cbd5e1' }}>Captured in standalone Live Mode (no video file required).</span>
+              <span className="small" style={{ color: 'var(--transport-text)', opacity: .8 }}>Captured in standalone Live Mode (no video file required).</span>
             </div>
           )
           : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />

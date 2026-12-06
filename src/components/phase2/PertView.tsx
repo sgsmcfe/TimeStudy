@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Empty, Kpi, Seg, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { checkPrecedenceViolations, computePert, wouldCreateCycle } from '../../engine/pert';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 
@@ -125,9 +126,9 @@ export function PertView() {
       </div>
 
       {violations.length > 0 ? (
-        <div className="card" style={{ borderColor: 'var(--muda)', background: 'color-mix(in srgb, var(--muda) 8%, var(--panel))', marginBottom: 14 }} id="pert-violations-alert">
-          <div className="card-b">
-            <b style={{ color: 'var(--muda)' }}>⛔ Precedence Violation(s) in current Yamazumi assignment:</b>
+        <div className="card" style={{ borderColor: 'var(--muda)', background: 'var(--muda-soft)', marginBottom: 14 }} id="pert-violations-alert">
+          <div className="body" style={{ padding: '10px 14px' }}>
+            <b className="row" style={{ color: 'var(--muda-ink)', gap: 5 }}><Icon name="alert" size={14} /> Precedence Violation(s) in current Yamazumi assignment:</b>
             <ul style={{ margin: '6px 0 0 18px', fontSize: 12 }}>
               {violations.map((v, i) => (
                 <li key={i}>
@@ -152,7 +153,7 @@ export function PertView() {
                 { v: 'buffered', l: 'Buffered (lift WIP block)' },
               ]}
             />
-            <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}>⛓ Auto-chain sequence</button>
+            <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}><Icon name="link" size={13} /> Auto-chain sequence</button>
             <button type="button" className="btn sm ghost" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>
             {pert.criticalPathIds.length ? (
               <button
@@ -184,7 +185,7 @@ export function PertView() {
                   <path d="M0,1 L10,5 L0,9 z" fill="var(--muda)" />
                 </marker>
                 <marker id="pert-arr-buf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0,1 L10,5 L0,9 z" fill="#0ea5e9" />
+                  <path d="M0,1 L10,5 L0,9 z" fill="var(--machine)" />
                 </marker>
               </defs>
 
@@ -199,7 +200,7 @@ export function PertView() {
                 const y2 = bP.y + NODE_H / 2;
                 const dx = Math.max(24, (x2 - x1) * 0.45);
                 const isBuf = !!e.decoupledByBuffer;
-                const stroke = isBuf ? '#0ea5e9' : e.critical ? 'var(--muda)' : 'var(--text-3)';
+                const stroke = isBuf ? 'var(--machine)' : e.critical ? 'var(--muda)' : 'var(--text-3)';
                 const marker = isBuf ? 'url(#pert-arr-buf)' : e.critical ? 'url(#pert-arr-crit)' : 'url(#pert-arr)';
                 return (
                   <g key={`${e.from}-${e.to}-${i}`}>
@@ -213,8 +214,8 @@ export function PertView() {
                     />
                     {isBuf ? (
                       <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 6})`}>
-                        <rect x={-28} y={-9} width={56} height={16} rx={4} fill="var(--panel)" stroke="#0ea5e9" strokeWidth={1} />
-                        <text textAnchor="middle" y={3} fontSize={9} fill="#0ea5e9" fontWeight={700}>📦 Buffer</text>
+                        <rect x={-26} y={-9} width={52} height={16} rx={3} fill="var(--panel)" stroke="var(--machine)" strokeWidth={1} />
+                        <text textAnchor="middle" y={3} fontSize={9} fill="var(--machine)" fontWeight={700}>WIP Buf</text>
                       </g>
                     ) : null}
                   </g>
@@ -332,8 +333,8 @@ export function PertView() {
                     <td>
                       {n.critical ? <span className="badge bad">Critical</span> : <span className="badge good">Float</span>}
                       {bufEdges.length ? (
-                        <span className="badge" style={{ marginLeft: 4, borderColor: '#0ea5e9', color: '#0ea5e9' }} title={`Decoupled by WIP buffer: ${bufEdges.map(e => e.decoupledByBuffer?.name).join(', ')}`}>
-                          📦 Buffered
+                        <span className="badge machine" style={{ marginLeft: 4 }} title={`Decoupled by WIP buffer: ${bufEdges.map(e => e.decoupledByBuffer?.name).join(', ')}`}>
+                          <Icon name="box" size={11} /> Buffered
                         </span>
                       ) : null}
                     </td>

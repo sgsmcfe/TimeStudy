@@ -1,20 +1,116 @@
 :root {
-  --bg: #f4f6f9; --panel: #ffffff; --panel-2: #f8fafc; --border: #dde3ea; --border-strong: #c3ccd7;
-  --text: #0f172a; --text-2: #475569; --text-3: #8492a6;
-  --accent: #2563eb; --accent-contrast: #fff; --accent-soft: #e6eefc;
-  --va: #10b981; --nnva: #f59e0b; --muda: #f43f5e; --machine: #38bdf8; --offcycle: #8b5cf6; --takt: #dc2626;
-  --ok: #059669; --warn: #d97706; --bad: #dc2626;
-  --shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.06);
-  --radius: 10px; --radius-sm: 6px;
-  --font: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --sidebar-w: 236px; --sidebar-w-collapsed: 58px;
+  /* Kaizen A3 — Japanese Engineering Paper & Sumi Ink (Light) */
+  --bg: #f6f2ea;
+  --panel: #fffdf9;
+  --panel-2: #f2ede2;
+  --sidebar: #f9f6f0;
+  --border: #e2dbcd;
+  --border-strong: #c8bea8;
+
+  --text: #1f1d19;
+  --text-2: #5c564b;
+  --text-3: #8a8375;
+
+  /* Indigo Aizome ink accent */
+  --accent: #1d3557;
+  --accent-hover: #152843;
+  --accent-contrast: #fffdf9;
+  --accent-soft: #e7edf5;
+
+  /* Mineral pigment Lean semantics */
+  --va: #2d6a4f;
+  --nnva: #b87d14;
+  --muda: #b83227;
+  --machine: #3a6ea5;
+  --offcycle: #6b4e71;
+  --takt: #b83227;
+
+  --ok: #2d6a4f;
+  --warn: #b87d14;
+  --bad: #b83227;
+
+  /* Semantic soft badge surfaces */
+  --va-soft: #e4efe9;
+  --va-ink: #1e4d38;
+  --nnva-soft: #f6ecd8;
+  --nnva-ink: #7d540b;
+  --muda-soft: #f6e2e0;
+  --muda-ink: #862119;
+  --machine-soft: #e4eef7;
+  --machine-ink: #244b75;
+  --offcycle-soft: #eee8f0;
+  --offcycle-ink: #4a344f;
+
+  /* Phase 1 Video & Transport stage (warm sumi ink) */
+  --stage-bg: #161512;
+  --transport-bg: #211f1b;
+  --transport-surface: #2d2a25;
+  --transport-border: #403b34;
+  --transport-text: #ece7dc;
+  --transport-muted: #a69f92;
+
+  --shadow: 0 1px 2px rgba(31, 29, 25, .04), 0 2px 6px rgba(31, 29, 25, .03);
+  --shadow-lg: 0 10px 30px rgba(31, 29, 25, .18);
+  --radius: 6px;
+  --radius-sm: 4px;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Liberation Serif", serif;
+  --font: "IBM Plex Sans", "Helvetica Neue", "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 58px;
   color-scheme: light;
 }
+
 [data-theme='dark'] {
-  --bg: #0b1220; --panel: #131c2e; --panel-2: #172238; --border: #26344d; --border-strong: #354563;
-  --text: #e6edf7; --text-2: #a5b3c9; --text-3: #70809a;
-  --accent: #5b9bff; --accent-contrast: #06101f; --accent-soft: #1b2c4d;
-  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+  /* Kaizen A3 — Warm Sumi Ink Studio (Dark) */
+  --bg: #161512;
+  --panel: #1e1c18;
+  --panel-2: #26231e;
+  --sidebar: #1a1815;
+  --border: #343029;
+  --border-strong: #4a443b;
+
+  --text: #eeeae0;
+  --text-2: #b3ac9e;
+  --text-3: #837c6f;
+
+  --accent: #7ea3cc;
+  --accent-hover: #95b6da;
+  --accent-contrast: #12161c;
+  --accent-soft: rgba(126, 163, 204, .16);
+
+  --va: #4ba37b;
+  --nnva: #d9a036;
+  --muda: #dc5b50;
+  --machine: #5f99cf;
+  --offcycle: #9b7ca3;
+  --takt: #e36257;
+
+  --ok: #4ba37b;
+  --warn: #d9a036;
+  --bad: #dc5b50;
+
+  --va-soft: rgba(75, 163, 123, .18);
+  --va-ink: #8fd6b4;
+  --nnva-soft: rgba(217, 160, 54, .18);
+  --nnva-ink: #f2cb7a;
+  --muda-soft: rgba(220, 91, 80, .18);
+  --muda-ink: #f5a19a;
+  --machine-soft: rgba(95, 153, 207, .18);
+  --machine-ink: #a3c9ec;
+  --offcycle-soft: rgba(155, 124, 163, .18);
+  --offcycle-ink: #cfb7d6;
+
+  --stage-bg: #100f0d;
+  --transport-bg: #1b1916;
+  --transport-surface: #282520;
+  --transport-border: #3d3830;
+  --transport-text: #eeeae0;
+  --transport-muted: #9e978a;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-lg: 0 12px 36px rgba(0, 0, 0, .55);
   color-scheme: dark;
 }

@@ -6,6 +6,7 @@ import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickCaptureBar } from './QuickCaptureBar';
 import { SmartInspectorPanel } from './SmartInspectorPanel';
 import { Seg } from '../common';
+import { Icon } from '../Icons';
 import type { Prefs } from '../../storage/persistence';
 
 const isTyping = (t: EventTarget | null) => {
@@ -65,8 +66,8 @@ export function Phase1Workspace() {
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
       <div className="row" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
         <div className="seg" role="group" aria-label="Capture mode">
-          <button type="button" id="btn-mode-video" className="on">🎬 Video Mode</button>
-          <button type="button" id="btn-switch-live" onClick={() => store.setView('live')}>⏱ Live Mode</button>
+          <button type="button" id="btn-mode-video" className="on"><Icon name="video" size={13} /> Video Mode</button>
+          <button type="button" id="btn-switch-live" onClick={() => store.setView('live')}><Icon name="stopwatch" size={13} /> Live Mode</button>
         </div>
         <span className="small muted">Layout</span>
         <Seg<Prefs['layout']> label="Workspace layout" value={layout} onChange={v => store.setPrefs({ layout: v })}

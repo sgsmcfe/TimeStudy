@@ -75,6 +75,7 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 - **JSON Backup & Relink Video**: Export/import `.timestudy.json` files with defensive schema sanitization (`SCHEMA_VERSION = 1`) and 1-click local video relinking.
 - **12-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations`, `Operation Stats`, `Muda Pareto`, `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM`, `Capacity & Shifts`, `Kaizen Action Plan`, `PERT & Methodology`, `Standard Work SOP`, `SMED & Ergonomics`.
 - **High-DPI PNG & A3 PDF Print**: 1-click 2× white-background PNG export on every chart + print-optimized A3 landscape layout.
+- **Kaizen A3 Visual Identity**: Japanese engineering-paper light theme (`#f6f2ea` / indigo aizome `#1d3557` / mineral Lean pigments) + warm Sumi dark studio mode, editorial serif A3 headers, hairline KPI ledger, and custom 1.5px SVG engineering iconography (`src/components/Icons.tsx`) with zero external font/icon CDN calls.
 
 ---
 

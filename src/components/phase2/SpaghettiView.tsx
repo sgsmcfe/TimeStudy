@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis } from './shared';
 import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, NumField } from '../common';
+import { Icon } from '../Icons';
 import { computeSpaghetti, cellMeters, type RouteMode } from '../../engine/spaghetti';
 import { upsertBlock, deleteBlock, touch } from '../../state/actions';
 import { uid } from '../../data/defaults';
@@ -53,7 +54,7 @@ export function SpaghettiView() {
         <Seg label="Routing" value={route} onChange={setRoute} options={[{ v: 'astar', l: 'Aisle routing (A*)' }, { v: 'direct', l: 'Straight line' }]} />
         <Seg label="Flow display" value={flowMode} onChange={setFlowMode} options={[{ v: 'aggregated', l: 'Aggregated' }, { v: 'classic', l: 'Classic spaghetti' }]} />
         <Check checked={off} onChange={setOff} label="Off-cycle trips" />
-        <button className={`btn sm ${edit ? 'on' : ''}`} id="btn-edit-layout" onClick={() => setEdit(!edit)}>{edit ? '✔ Done editing' : '✎ Edit layout'}</button>
+        <button className={`btn sm ${edit ? 'on' : ''}`} id="btn-edit-layout" onClick={() => setEdit(!edit)}>{edit ? <><Icon name="check" size={13} /> Done editing</> : <><Icon name="edit" size={13} /> Edit layout</>}</button>
       </div>}>
         <div className="row wrap" style={{ marginBottom: 8 }}>
           <span className="small muted">Operators</span>
@@ -72,7 +73,7 @@ export function SpaghettiView() {
               <Seg label="Grid unit" value={L.unitSystem} onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, unitSystem: v } }))} options={[{ v: 'metric_25cm', l: '25 cm cells' }, { v: 'imperial_1ft', l: '1 ft cells' }]} />
               <NumField label="Columns" int min={10} max={300} value={L.gridCols} onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, gridCols: v } }), 'cols')} width={70} />
               <NumField label="Rows" int min={10} max={300} value={L.gridRows} onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, gridRows: v } }), 'rows')} width={70} />
-              <label className="btn sm">🖼 Floor plan image<input type="file" accept="image/*" hidden onChange={e => {
+              <label className="btn sm"><Icon name="image" size={13} /> Floor plan image<input type="file" accept="image/*" hidden onChange={e => {
                 const f = e.target.files?.[0]; if (!f) return;
                 const r = new FileReader(); r.onload = () => store.commit(p => touch({ ...p, layout: { ...p.layout, backgroundImage: { dataUrl: String(r.result), opacity: 0.4, scale: 1, offsetX: 0, offsetY: 0 } } })); r.readAsDataURL(f);
               }} /></label>

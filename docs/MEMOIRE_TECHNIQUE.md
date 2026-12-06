@@ -37,8 +37,9 @@
 
 ### 1.1 Principes d'architecture
 - **Source de vérité unique** : les **15 vues** de l'atelier — organisées en **3 piliers Lean** (**1. Mesure** : *Video Timing*, *Live Stopwatch* autonome sans vidéo, *Setup & Methodology* ; **2. Analyse** : *Executive Overview*, *Variations & Mudas*, *Gantt & SWCT*, *PERT*, *Yamazumi*, *Spaghetti*, *Mini-VSM*, *Takt & Capacité* ; **3. PDCA** : *PDCA & Action Plan*, *SMED & ROI*, *Standard Work SOP/SWS*, *Exports & Study Diff*) plus le classeur Excel 12 feuilles — dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
-- **Séparation stricte Mesuré vs Simulation** : un basculeur global (`📏 Measured` / `🧪 Simulation`) et un bandeau persistant garantissent que les paramètres Kaizen (`project.kaizen`) n'altèrent jamais les observations chronométrées de base (`project.observations`).
+- **Séparation stricte Mesuré vs Simulation** : un basculeur global (`Measured` / `Simulation`) et un bandeau persistant garantissent que les paramètres Kaizen (`project.kaizen`) n'altèrent jamais les observations chronométrées de base (`project.observations`).
 - **Moteurs de calcul purs** : chaque moteur (`src/engine/*.ts`) est une fonction pure TypeScript sans dépendance DOM/React, intégralement testable en isolation.
+- **Charte graphique « Kaizen A3 » (zéro dépendance CDN)** : interface éditoriale inspirée des feuilles A3 Toyota (`src/styles/tokens.css`, `app.css`, `print.css`), fond papier technique ivoire (`#f6f2ea`) + encre indigo aizome (`#1d3557`) + mode sombre Sumi chaud (`#161512`), pigments minéraux calibrés (VA/NNVA/Muda/Machine/Hors-cycle & REBA/RULA), bandeau KPI continu à filets fins et iconographie vectorielle SVG `1.5px` dédiée (`src/components/Icons.tsx`).
 
 ```mermaid
 flowchart LR

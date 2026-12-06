@@ -2,6 +2,7 @@ import { useMemo, useState, type ChangeEvent, type PointerEvent } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, CAT_COLOR, Empty, Kpi, Seg, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { defaultGovernance, uid } from '../../data/defaults';
 import { computeTakt } from '../../engine/capacity';
 import { computeOpKaizen } from '../../engine/yamazumi';
@@ -179,8 +180,8 @@ export function StandardWorkSopView() {
       <Card title="Document Control & Filter" id="sop-governance" actions={
         <div className="row wrap no-print">
           <Seg<'sop' | 'sws'> label="Document type" value={docMode} onChange={setDocMode}
-            options={[{ v: 'sop', l: '📋 TWI SOP / WES' }, { v: 'sws', l: '🗺 Standardized Work Sheet (SWS)' }]} />
-          <button className="btn sm primary" id="btn-print-sop" onClick={() => printReport()}>🖨 Print / Save PDF</button>
+            options={[{ v: 'sop', l: <><Icon name="sop" size={13} /> TWI SOP / WES</> }, { v: 'sws', l: <><Icon name="map" size={13} /> Standardized Work Sheet (SWS)</> }]} />
+          <button className="btn sm primary" id="btn-print-sop" onClick={() => printReport()}><Icon name="printer" size={13} /> Print / Save PDF</button>
         </div>
       }>
         <div className="row wrap">
@@ -236,17 +237,17 @@ export function StandardWorkSopView() {
                   <span className="mono" style={{ fontWeight: 700 }}>{fmt(dur)}</span>
                   <span className="small muted">(Σ {fmt(cum)})</span>
                   {reba.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.finalScore}</span> : null}
-                  {sop.facesBlurred ? <span className="badge good">🕶 Privacy Blurred</span> : null}
+                  {sop.facesBlurred ? <span className="badge good"><Icon name="eyeOff" size={11} /> Privacy Blurred</span> : null}
                   {obs ? (
                     <button type="button" className="btn sm no-print" onClick={() => store.setPip({ videoId: obs.videoId, startSec: obs.startSec, endSec: obs.endSec, obsId: obs.id })}>▶ Clip</button>
                   ) : null}
-                  <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}>📸 Capture frame</button>
+                  <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}><Icon name="camera" size={13} /> Capture frame</button>
                   <label className="btn sm no-print" style={{ cursor: 'pointer' }}>
-                    📁 Upload photo
+                    <Icon name="folder" size={13} /> Upload photo
                     <input type="file" accept="image/*" hidden data-sop-upload={op.id} onChange={e => void uploadForOp(op.id, e)} />
                   </label>
                   {sop.snapshotDataUrl ? (
-                    <button type="button" className="btn sm no-print" data-sop-blur={op.id} onClick={() => void applyZoneBlur(op.id, sop.snapshotDataUrl)}>🕶 Blur zone</button>
+                    <button type="button" className="btn sm no-print" data-sop-blur={op.id} onClick={() => void applyZoneBlur(op.id, sop.snapshotDataUrl)}><Icon name="eyeOff" size={13} /> Blur zone</button>
                   ) : null}
                   <button type="button" className="btn sm ghost no-print" data-sop-pdca={op.id}
                     onClick={() => store.addPdcaAction({ title: `Standardize "${op.name}" SOP & Key Points`, source: 'sop', operationIds: [op.id], reductionMode: 'pct', reductionValue: 5 })}>+ PDCA</button>
@@ -265,7 +266,7 @@ export function StandardWorkSopView() {
                           <button type="button" className={`btn sm ${toolMode?.opId === op.id && toolMode.mode === 'callout' ? 'primary' : ''}`}
                             data-sop-annot-mode={op.id}
                             onClick={() => setToolMode(m => (m?.opId === op.id && m.mode === 'callout' ? null : { opId: op.id, mode: 'callout' }))}>
-                            {toolMode?.opId === op.id && toolMode.mode === 'callout' ? '✔ Click photo…' : '📍 Callout'}
+                            {toolMode?.opId === op.id && toolMode.mode === 'callout' ? '✔ Click photo…' : '+ Callout'}
                           </button>
                           <button type="button" className="btn sm ghost" title="Clear photo" onClick={() => upSop(op.id, { snapshotDataUrl: undefined, snapshotTimeSec: undefined, facesBlurred: false, annotations: [] })}>✕</button>
                         </div>
@@ -277,7 +278,7 @@ export function StandardWorkSopView() {
                             position: 'relative',
                             cursor: toolMode?.opId === op.id ? 'crosshair' : 'default',
                             userSelect: 'none',
-                            borderRadius: 6,
+                            borderRadius: 4,
                             overflow: 'hidden',
                             border: '1px solid var(--border)',
                           }}>
@@ -290,7 +291,7 @@ export function StandardWorkSopView() {
                                 left: `${ann.x * 100}%`,
                                 top: `${ann.y * 100}%`,
                                 transform: 'translate(-50%, -50%)',
-                                background: ann.color || '#ef4444',
+                                background: ann.color || 'var(--muda)',
                                 color: '#fff',
                                 borderRadius: '999px',
                                 minWidth: 20,
@@ -313,8 +314,8 @@ export function StandardWorkSopView() {
                               top: `${Math.min(blurDrag.y0, blurDrag.y1) * 100}%`,
                               width: `${Math.abs(blurDrag.x1 - blurDrag.x0) * 100}%`,
                               height: `${Math.abs(blurDrag.y1 - blurDrag.y0) * 100}%`,
-                              border: '2px dashed #38bdf8',
-                              background: 'rgba(56, 189, 248, 0.25)',
+                              border: '2px dashed var(--accent)',
+                              background: 'rgba(29, 53, 87, 0.22)',
                               pointerEvents: 'none',
                             }} />
                           ) : null}
@@ -323,7 +324,7 @@ export function StandardWorkSopView() {
                           <div className="col" style={{ gap: 4, marginTop: 6 }}>
                             {(sop.annotations ?? []).map((ann, idx) => (
                               <div key={ann.id} className="row" style={{ gap: 4 }}>
-                                <span className="badge" style={{ background: ann.color || '#ef4444', color: '#fff', borderColor: 'transparent' }}>{idx + 1}</span>
+                                <span className="badge" style={{ background: ann.color || 'var(--muda)', color: '#fff', borderColor: 'transparent' }}>{idx + 1}</span>
                                 <input type="text" className="grow" style={{ fontSize: 11, padding: '2px 6px' }}
                                   aria-label={`Callout ${idx + 1} ${op.name}`}
                                   value={ann.text ?? ''} placeholder="Key check / torque cue..."
@@ -336,8 +337,8 @@ export function StandardWorkSopView() {
                         ) : null}
                       </>
                     ) : (
-                      <div style={{ width: '100%', aspectRatio: '16/9', borderRadius: 6, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', color: 'var(--text-3)', fontSize: 12, padding: 10, textAlign: 'center' }}>
-                        No photo yet — click <b>📸 Capture frame</b> or <b>📁 Upload photo</b>
+                      <div style={{ width: '100%', aspectRatio: '16/9', borderRadius: 4, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', color: 'var(--text-3)', fontSize: 12, padding: 10, textAlign: 'center' }}>
+                        No photo yet — click <b>Capture frame</b> or <b>Upload photo</b>
                       </div>
                     )}
                     {sop.snapshotTimeSec !== undefined ? (
@@ -351,13 +352,13 @@ export function StandardWorkSopView() {
                     <label className="field">Reasons (Why it matters)
                       <textarea rows={2} value={sop.reasons ?? ''} placeholder="Prevents cross-threading, guarantees seal integrity…" onChange={e => upSop(op.id, { reasons: e.target.value })} />
                     </label>
-                    <label className="field">✚ Safety / PPE &amp; Ergonomics
+                    <label className="field"><span className="row" style={{ gap: 4 }}><Icon name="shield" size={12} /> Safety / PPE &amp; Ergonomics</span>
                       <input type="text" value={sop.safetyNotes ?? ''} placeholder="Gloves, safety glasses, keep back neutral" onChange={e => upSop(op.id, { safetyNotes: e.target.value })} />
                     </label>
                     <label className="field">◆ Quality Check / Poka-Yoke
                       <input type="text" value={sop.qualityCheck ?? ''} placeholder="Click confirmation / go-no-go gauge" onChange={e => upSop(op.id, { qualityCheck: e.target.value })} />
                     </label>
-                    <label className="field">🔧 Tools &amp; Components
+                    <label className="field"><span className="row" style={{ gap: 4 }}><Icon name="wrench" size={12} /> Tools &amp; Components</span>
                       <input type="text" value={sop.toolsAndParts ?? ''} placeholder="10 Nm torque wrench, 4× M6 bolts" onChange={e => upSop(op.id, { toolsAndParts: e.target.value })} />
                     </label>
                   </div>
@@ -370,10 +371,10 @@ export function StandardWorkSopView() {
         <Card title="Standardized Work Sheet (SWS) — Floor Flow & Control Symbols" id="sws-sheet">
           <div className="grid2">
             <div>
-              <svg viewBox={`0 0 ${project.layout.gridCols * 14} ${project.layout.gridRows * 14}`} className="chart" style={{ border: '1px solid var(--border)', borderRadius: 8 }}>
+              <svg viewBox={`0 0 ${project.layout.gridCols * 14} ${project.layout.gridRows * 14}`} className="chart" style={{ border: '1px solid var(--border)', borderRadius: 4 }}>
                 {project.layout.blocks.map(b => (
                   <g key={b.id}>
-                    <rect x={b.x * 14} y={b.y * 14} width={b.width * 14} height={b.height * 14} rx={4}
+                    <rect x={b.x * 14} y={b.y * 14} width={b.width * 14} height={b.height * 14} rx={3}
                       fill={b.type === 'obstacle' ? 'var(--border-strong)' : b.color} fillOpacity={b.type === 'obstacle' ? 0.55 : 0.18}
                       stroke={b.color} strokeWidth={1.6} />
                     <text x={(b.x + b.width / 2) * 14} y={(b.y + b.height / 2) * 14 + 4} textAnchor="middle" style={{ fontWeight: 600, fontSize: 11 }}>{b.label}</text>
@@ -401,7 +402,7 @@ export function StandardWorkSopView() {
                       <td>
                         <span className="row" style={{ gap: 4 }}>
                           <span className="badge" style={{ borderColor: CAT_COLOR[op.category] }}>{op.category}</span>
-                          {op.sop?.safetyNotes ? <span className="badge good" title={op.sop.safetyNotes}>✚ Safety</span> : null}
+                          {op.sop?.safetyNotes ? <span className="badge good" title={op.sop.safetyNotes}><Icon name="shield" size={11} /> Safety</span> : null}
                           {op.sop?.qualityCheck ? <span className="badge warn" title={op.sop.qualityCheck}>◆ Quality</span> : null}
                         </span>
                       </td>
@@ -416,7 +417,7 @@ export function StandardWorkSopView() {
             <div className="row wrap" style={{ marginTop: 10 }}>
               <span className="small muted"><b>Standard WIP Buffers:</b></span>
               {project.buffers.map(b => (
-                <span key={b.id} className="badge">📦 {b.name}: avg {b.wipAvg} pcs (max {b.maxCapacity})</span>
+                <span key={b.id} className="badge"><Icon name="box" size={11} /> {b.name}: avg {b.wipAvg} pcs (max {b.maxCapacity})</span>
               ))}
             </div>
           ) : null}

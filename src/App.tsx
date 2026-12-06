@@ -18,6 +18,7 @@ import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { ExportsReportView } from './components/phase2/ExportsReportView';
 import { PipVideoModal } from './components/phase2/shared';
+import { Icon } from './components/Icons';
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -81,29 +82,29 @@ export function App() {
       <main className="main">
         <div className="topbar">
           <div className="seg" role="group" aria-label="Lean workspace pillars" id="pillar-nav">
-            <button type="button" id="pillar-mesure" className={pillar === 'mesure' ? 'on' : ''} onClick={() => selectPillar('mesure')}>📏 1. Mesure</button>
-            <button type="button" id="pillar-analyse" className={pillar === 'analyse' ? 'on' : ''} onClick={() => selectPillar('analyse')}>📊 2. Analyse</button>
-            <button type="button" id="pillar-pdca" className={pillar === 'pdca' ? 'on' : ''} onClick={() => selectPillar('pdca')}>✅ 3. PDCA ({pdcaCount})</button>
+            <button type="button" id="pillar-mesure" className={pillar === 'mesure' ? 'on' : ''} onClick={() => selectPillar('mesure')}><Icon name="ruler" size={13} /> 1. Mesure</button>
+            <button type="button" id="pillar-analyse" className={pillar === 'analyse' ? 'on' : ''} onClick={() => selectPillar('analyse')}><Icon name="overview" size={13} /> 2. Analyse</button>
+            <button type="button" id="pillar-pdca" className={pillar === 'pdca' ? 'on' : ''} onClick={() => selectPillar('pdca')}><Icon name="pdca" size={13} /> 3. PDCA ({pdcaCount})</button>
           </div>
           <b id="view-title">{VIEW_LABELS[view]}</b>
           <span className="muted small">· {project.name}</span>
           <span className="spacer" />
           {!isCapture ? (
             <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
-              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data">📏 Measured</button>
-              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data">🧪 Simulation</button>
+              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
+              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data"><Icon name="flask" size={13} /> Simulation</button>
             </div>
           ) : (
-            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations">📏 Measured data</span>
+            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations"><Icon name="ruler" size={12} /> Measured data</span>
           )}
-          <button className="btn sm" id="btn-quick-pdca" onClick={() => store.setView('pdca')} title="Open PDCA & Action Plan">✅ PDCA ({pdcaCount})</button>
-          {!isCapture ? <button className={`btn sm ${ui.a3 ? 'on' : ''}`} id="btn-a3" onClick={() => store.setUiFlag({ a3: !ui.a3 })} title="Presentation mode (A3)">{ui.a3 ? 'Exit presentation' : '🖥 Presentation (A3)'}</button> : null}
+          <button className="btn sm" id="btn-quick-pdca" onClick={() => store.setView('pdca')} title="Open PDCA & Action Plan"><Icon name="pdca" size={13} /> PDCA ({pdcaCount})</button>
+          {!isCapture ? <button className={`btn sm ${ui.a3 ? 'on' : ''}`} id="btn-a3" onClick={() => store.setUiFlag({ a3: !ui.a3 })} title="Presentation mode (A3)"><Icon name="present" size={13} /> {ui.a3 ? 'Exit presentation' : 'Presentation (A3)'}</button> : null}
           <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
           <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
         </div>
         {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span>🧪 <b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, scenarios &amp; PDCA do <b>not</b> alter your measured baseline.</span>
+            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, scenarios &amp; PDCA do <b>not</b> alter your measured baseline.</span></span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => store.setSimulationMode(false)}>Return to Measured</button>
           </div>

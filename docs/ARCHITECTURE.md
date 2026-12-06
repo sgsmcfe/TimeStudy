@@ -36,8 +36,9 @@ src/
 │   ├── mediaController.ts           # Unified <video>, virtual clock & Live Stopwatch playback controller
 │   ├── videoSnapshot.ts             # Operation-aware capture (offscreen video seek, stage, shop-floor diagram) & photo upload scaling
 │   └── privacyBlur.ts               # Client-side irreversible 14×14 px mosaic privacy pixelation
-├── styles/                          # Structured vanilla CSS (tokens, app, A3 print)
+├── styles/                          # Kaizen A3 vanilla CSS (tokens.css light + warm sumi dark, app.css, print.css A3)
 └── components/
+    ├── Icons.tsx                    # Zero-dependency 1.5px engineering SVG icon set & Kaizen A3 BrandMark
     ├── Sidebar.tsx, common.tsx
     ├── phase1/                      # Phase1Workspace, LiveStopwatchWorkspace, VideoPlayerPanel (+ dual compare), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
     └── phase2/                      # ExecutiveOverview, VariationsMudasView, GanttView, PertView, YamazumiView, StandardWorkSopView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView, MethodologySettingsView, ExportsReportView, charts, shared (+ PipVideoModal)

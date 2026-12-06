@@ -5,6 +5,7 @@ import { analyze, referenceBaseSec } from '../../engine/statistics';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { CAT_COLOR, Check } from '../common';
+import { Icon } from '../Icons';
 import { ContextBar } from './MultiTrackTimeline';
 import { QuickJumpPalette } from './QuickCaptureBar';
 import { SmartInspectorPanel } from './SmartInspectorPanel';
@@ -74,8 +75,8 @@ export function LiveStopwatchWorkspace() {
       {/* Top Bar: explicit Video vs Live switcher + Live session selector */}
       <div className="row wrap" style={{ padding: '6px 12px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
         <div className="seg" role="group" aria-label="Capture mode" id="capture-mode-switch">
-          <button type="button" id="btn-switch-video" onClick={() => store.setView('phase1')}>🎬 Video Mode</button>
-          <button type="button" id="btn-switch-live-on" className="on">⏱ Live Stopwatch Mode</button>
+          <button type="button" id="btn-switch-video" onClick={() => store.setView('phase1')}><Icon name="video" size={13} /> Video Mode</button>
+          <button type="button" id="btn-switch-live-on" className="on"><Icon name="stopwatch" size={13} /> Live Stopwatch Mode</button>
         </div>
         <label className="row small" style={{ gap: 6 }}>
           <span className="muted">Session</span>
@@ -99,40 +100,40 @@ export function LiveStopwatchWorkspace() {
           <div className="live-stage" id="live-stopwatch-stage">
             <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <span className="badge" style={{ background: m.playing ? 'rgba(16,185,129,.22)' : 'rgba(148,163,184,.2)', color: m.playing ? '#6ee7b7' : '#cbd5e1', borderColor: m.playing ? '#059669' : '#475569' }}>
-                  ⏱ LIVE GEMBA STOPWATCH {m.playing ? '· RUNNING' : '· PAUSED'}
+                <span className="badge" style={{ background: m.playing ? 'rgba(75,163,123,.22)' : 'rgba(166,159,146,.16)', color: m.playing ? '#8fd6b4' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
+                  <Icon name="stopwatch" size={12} /> LIVE GEMBA STOPWATCH {m.playing ? '· RUNNING' : '· PAUSED'}
                 </span>
                 <div className="mono" id="live-clock-display" style={{ fontSize: 44, fontWeight: 700, letterSpacing: 1, marginTop: 4 }}>{timecode(m.time)}</div>
               </div>
               <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
                 <div className="row" style={{ gap: 8 }}>
-                  <span className="badge" style={{ background: '#1e293b', color: '#e2e8f0', borderColor: '#334155' }}>
+                  <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
                     Operator: <b>{activeOp?.name ?? '—'}</b>
                   </span>
-                  <span className="badge" style={{ background: '#1e293b', color: '#e2e8f0', borderColor: '#334155' }}>
+                  <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
                     Laps: <b>{sessionObs.length}</b> · Cycles: <b>{completedCycles}</b>
                   </span>
                   {takt.taktSec > 0 ? (
-                    <span className="badge" style={{ background: '#1e293b', color: '#fda4af', borderColor: '#475569' }}>
+                    <span className="badge" style={{ background: 'var(--transport-surface)', color: '#f5a19a', borderColor: 'var(--transport-border)' }}>
                       Takt: <b>{fmt(takt.taktSec)}</b>
                     </span>
                   ) : null}
                 </div>
                 {openOp ? (
-                  <div className="row" style={{ marginTop: 6, background: 'rgba(244,63,94,.18)', border: '1px solid rgba(244,63,94,.45)', padding: '5px 12px', borderRadius: 8 }}>
+                  <div className="row" style={{ marginTop: 6, background: 'rgba(184,50,39,.22)', border: '1px solid rgba(220,91,80,.45)', padding: '5px 12px', borderRadius: 4 }}>
                     <span className="rec-dot" />
-                    <span style={{ color: '#fecdd3' }}>Recording: <b>{openOp.name}</b></span>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{elapsed.toFixed(1)} s</span>
+                    <span style={{ color: '#f5a19a' }}>Recording: <b>{openOp.name}</b></span>
+                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: '#fffdf9' }}>{elapsed.toFixed(1)} s</span>
                   </div>
                 ) : (
-                  <span className="small" style={{ color: '#94a3b8', marginTop: 6 }}>Ready — press Enter, click Start, or tap any operation card below</span>
+                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 6 }}>Ready — press Enter, click Start, or tap any operation card below</span>
                 )}
               </div>
             </div>
 
             <div className="row wrap" style={{ marginTop: 10 }}>
               <button type="button" className="btn primary" id="btn-live-next" onClick={() => store.advanceOperatorStep()}>
-                {openOp ? `⏭ Next: ${nextOp?.name ?? 'Loop'} (Enter)` : `▶ Start: ${nextOp?.name ?? 'First Step'} (Enter)`}
+                {openOp ? `→ Next: ${nextOp?.name ?? 'Loop'} (Enter)` : `▶ Start: ${nextOp?.name ?? 'First Step'} (Enter)`}
               </button>
               <button type="button" className="btn" id="btn-live-stop" disabled={!openCap} onClick={() => store.stopActiveOperatorCapture()}>
                 ■ Stop Step (S)
@@ -141,7 +142,7 @@ export function LiveStopwatchWorkspace() {
                 {m.playing ? '❚❚ Pause Clock (Space)' : '▶ Resume Clock (Space)'}
               </button>
               <button type="button" className="btn" id="btn-live-jump" onClick={() => store.setUiFlag({ jumpOpen: true })}>
-                🔍 Jump Op (/)
+                <Icon name="search" size={13} /> Jump Op (/)
               </button>
             </div>
           </div>

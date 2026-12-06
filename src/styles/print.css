@@ -1,13 +1,30 @@
 @media print {
   @page { size: A3 landscape; margin: 12mm; }
   html, body, #root { height: auto; overflow: visible; background: #fff !important; }
-  body { color: #000; }
+  body { color: #1f1d19; }
   .sidebar, .topbar, .toast, .pip, .no-print, .chart-frame .tools, .btn, .tabs { display: none !important; }
   .app { display: block !important; height: auto; }
   .main, .content { display: block; overflow: visible !important; padding: 0 !important; }
-  .card, .kpi { box-shadow: none; break-inside: avoid; }
+  .card, .kpis, .kpi { box-shadow: none; break-inside: avoid; }
   .tablewrap { max-height: none; overflow: visible; }
   .print-only { display: block !important; }
-  :root, [data-theme='dark'] { --bg: #fff; --panel: #fff; --panel-2: #f5f5f5; --text: #000; --text-2: #333; --border: #bbb; color-scheme: light; }
+  :root, [data-theme='dark'] {
+    --bg: #fff;
+    --panel: #fff;
+    --panel-2: #f6f4ef;
+    --text: #1f1d19;
+    --text-2: #4a453c;
+    --text-3: #756e61;
+    --border: #cfc8ba;
+    --border-strong: #b4ab9a;
+    --accent: #1d3557;
+    --va: #2d6a4f;
+    --nnva: #b87d14;
+    --muda: #b83227;
+    --machine: #3a6ea5;
+    --offcycle: #6b4e71;
+    --takt: #b83227;
+    color-scheme: light;
+  }
 }
 .print-only { display: none; }

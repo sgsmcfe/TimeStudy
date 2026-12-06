@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, CAT_COLOR, ChartFrame, Empty, Kpi, Legend, NumField, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { GanttChart, type GLane } from './charts';
 import { computeSmed, computeKaizenRoi } from '../../engine/smed';
 import { addOperation, deleteOperation, updateOperation } from '../../state/actions';
@@ -156,7 +157,7 @@ export function SmedView() {
       <Card title="SMED 4-Stage Pit-Crew Workshop" id="smed-workshop" actions={
         <div className="row wrap">
           <button type="button" className="btn sm primary" id="btn-add-smed-task" onClick={addChangeoverTask}>＋ Add Changeover Task</button>
-          <button type="button" className="btn sm" id="btn-load-smed-template" onClick={loadSmedTemplate}>⚡ 4-Step Template</button>
+          <button type="button" className="btn sm" id="btn-load-smed-template" onClick={loadSmedTemplate}><Icon name="bolt" size={13} /> 4-Step Template</button>
           {smed.tasks.length > 0 && smed.recommendedLotSizeAfter > 0 && smed.recommendedLotSizeAfter < smed.lotSizeBefore ? (
             <button type="button" className="btn sm" id="btn-apply-epei" onClick={applyRecommendedLot}>Apply EPEI ({smed.recommendedLotSizeAfter} pcs)</button>
           ) : null}
@@ -208,7 +209,7 @@ export function SmedView() {
                               value={baseDur}
                               onChange={e => store.commit(p => updateOperation(p, t.op.id, { frequencyConfig: { ...fc, mode: 'per_changeover', manualDurationSec: Math.max(0, Number(e.target.value) || 0) } }), `smeddur:${t.op.id}`)} />
                             <button type="button" className="btn sm" data-smed-live={t.op.id} title="Time this changeover task live in Live Stopwatch mode"
-                              onClick={() => timeInLive(t.op.id)}>⏱ Live</button>
+                              onClick={() => timeInLive(t.op.id)}><Icon name="stopwatch" size={12} /> Live</button>
                           </div>
                         </td>
                         <td className="num">
@@ -262,7 +263,7 @@ export function SmedView() {
         ) : (
           <Empty>
             <div className="col" style={{ gap: 8, alignItems: 'center' }}>
-              <span>No changeover tasks (<code>per_changeover</code>) in this study yet. Click <b>＋ Add Changeover Task</b> or <b>⚡ 4-Step Template</b> above to start a SMED study.</span>
+              <span>No changeover tasks (<code>per_changeover</code>) in this study yet. Click <b>＋ Add Changeover Task</b> or <b>4-Step Template</b> above to start a SMED study.</span>
               {convertibleOffCycle.length > 0 ? (
                 <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
                   <span className="small muted">Or convert existing off-cycle tasks:</span>
