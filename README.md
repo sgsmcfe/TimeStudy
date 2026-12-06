@@ -50,7 +50,7 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 - **Live Stopwatch — Standalone Gemba Mode (`#view-live`)**:
   - **100% decoupled from Video Mode**: Runs on an empty study with **zero video files** using multiple dedicated Live sessions (`isLiveStopwatch`), a clean real-time chronometer stage, and an explicit `🎬 Video Mode` ↔ `⏱ Live Stopwatch Mode` toggle.
   - **Tactile Operation Pad & Inline Lap Feed**: Tap operation cards (or press `Enter` / `S` / `1–9` / `/`), add steps inline without leaving Live mode, track live Student-t `N / N_req` adequacy pills per operation, tag Mudas / Kaizen notes directly in the lap feed, and jump straight from SMED changeover tasks (`⏱ Live`).
-- **Methodology & Setup (`#view-settings`)**:
+- **Setup & Methodology (`#view-settings`)**:
   - 3 one-click industrial presets (*Toyota LRT*, *Classic BTE/ILO*, *High-Volume/Strict*), reference basis (`LRT / Mean / Median / Min`), Performance Rating & PFD allowances, ILO/Student confidence level (`90/95/99%`) & target precision (`±%`), CV warning threshold, walking speed, time display unit (`s`, `cmin`, `TMU`, `mm:ss`), and Kaizen financial costing parameters.
   - Supports **Basic MOST** sequence modeling (automatic `10 TMU = 0.36 s` calculator that also supplies baseline `LRT = Mean = Median = Min` when `N = 0` timed cycles exist), per-operation Rating/PFD overrides, **REBA/RULA** inputs, and `Fixed Monument` station anchors.
 

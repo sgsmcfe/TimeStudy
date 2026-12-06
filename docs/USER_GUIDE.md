@@ -10,13 +10,13 @@ This guide walks you through conducting a complete Lean time study (`v1.1.0`)—
 On first launch, TimeStudy loads **Demo · Assembly Line A** (3 operators, 4 stations, 11 cyclic operations, 3 off-cycle tasks, 15 cycles, 3 WIP buffers, and a shop-floor layout with a conveyor obstacle) paired with a synthetic animated video. Explore any view immediately or click **Demo** in the bottom-left sidebar at any time to reload it.
 
 ### Local Folder Autosave (Recommended in Chrome / Edge)
-1. Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Report**).
+1. Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Study Diff**).
 2. Select a local folder (e.g., `Documents/TimeStudies`).
 3. Every change is debounced (~800 ms) and written to `<study-name>.timestudy.json`, mirrored in the browser's IndexedDB.
 4. When reopening TimeStudy later, click **Reconnect** if the browser prompts for folder write permission.
 
 ### Relinking Local Videos Across Sessions
-To keep `.timestudy.json` files small and instant, video binaries are **never embedded**. When reopening a saved study, all metrics and charts load immediately; click **Relink video** on the video player to re-attach the local video file for playback and PiP review.
+To keep `.timestudy.json` files small and instant, video binaries are **never embedded**. When reopening a saved study, all metrics and charts load immediately; click **🔗 Relink Video** on the video player to re-attach the local video file for playback and PiP review.
 
 ---
 
@@ -28,7 +28,7 @@ TimeStudy clearly separates shop-floor measurement from analytics and action pla
 - **Video Timing (`1. Mesure → Video Timing`)**:
   - Switch between **Top / Bottom** (resizable split), **Left / Right**, and **Cinema** (full-width video + slide-over Inspector drawer).
   - Click **⇄ Compare video** to synchronize a secondary `Before` / `After` local video in Play/Pause and timeline Seek.
-  - Click **⏱ Live** in the top toolbar (`#btn-switch-live`) or in the empty player stage to switch immediately to standalone Live mode.
+  - Click **⏱ Live Mode** in the top toolbar (`#btn-switch-live`) or **⏱ Live** / **⏱ Open Live Stopwatch (No Video)** in the player bar to switch immediately to standalone Live mode.
 - **Standalone Live Stopwatch Mode (`1. Mesure → Live Stopwatch`)**:
   - **Zero dependency on videos**: Works even on a brand-new blank project (`0` uploaded videos). TimeStudy creates dedicated `isLiveStopwatch` sessions automatically without cluttering your Video selector (`#sel-video`).
   - Manage multiple live runs via **＋ New Session**, reset the stopwatch clock via **↺ Reset Clock** (keeping saved laps), add new steps inline (`#live-new-op-input`), tap tactile operation cards (`1–9` or `Enter` to chain / `S` to stop), watch live Student-t `N / N_req` progress badges update after every lap, and tag Mudas or Kaizen notes directly in the **Lap Feed**.
@@ -84,3 +84,7 @@ TimeStudy clearly separates shop-floor measurement from analytics and action pla
   - Capture an operation snapshot straight from `#view-sop` (offscreen video frame seek, live mounted stage, or automated shop-floor station diagram) or **📁 Upload photo**.
   - Protect operator privacy with 1-click **🕶 Blur zone** or interactive **▦ Drag Blur** rectangle (`14×14 px` irreversible mosaic), place numbered **📍 Callout** pins on key inspection spots, manage **Document Control** (`Draft / Reviewed / Approved`), link `+ PDCA`, or switch to the printable **🗺 Standardized Work Sheet (SWS)**.
 - **Exports & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect KPI deltas & per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)**, backup `.timestudy.json`, export 2× PNG charts, or print A3 landscape PDF (`🖥 Presentation (A3)`).
+
+---
+
+> Documentation licensed under [`CC BY-NC-SA 4.0`](LICENSE) · Software source code under [`PolyForm Shield License 1.0.0`](../LICENSE) — © 2026 Simon Guimas.

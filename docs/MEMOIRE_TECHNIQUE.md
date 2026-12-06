@@ -126,7 +126,7 @@ Pour chaque observation $i$ d'excès $\Delta_i = \max(0, u_i - \text{LRT})$ :
 
 ## 4. Temps de Référence, Jugement d'Allure & Majorations PFD
 
-Implémentation : `src/engine/statistics.ts` (`manualStandardFactor`, `standardizeManualSec`, `referenceBaseSec`), configurable dans **⚙️ Methodology & Settings** (`project.methodology`).
+Implémentation : `src/engine/statistics.ts` (`manualStandardFactor`, `standardizeManualSec`, `referenceBaseSec`), configurable dans **⚙️ Setup & Methodology** (pilier `1. Mesure`, `project.methodology`).
 
 ### 4.1 Choix de la base de référence (`referenceBasis`)
 Chaque opération cyclique dispose d'un temps brut de référence $T_{\text{ref}}$ choisi globalement parmi :
@@ -155,7 +155,7 @@ $$T_{\text{std}} = T_{\text{ref}} \times \left(\frac{\text{Rating}\%}{100}\right
 
 Implémentation : `offCycleUnitSec` et `offCycleOccurrencesPerPiece` (`src/engine/statistics.ts`).
 
-Pour une tâche hors-cycle de durée $D$ (durée manuelle prioritaire si renseignée, sinon LRT des observations vidéo) :
+Pour une tâche hors-cycle de durée $D$ (`frequencyConfig.manualDurationSec` si $> 0$, sinon LRT des observations vidéo/live avec `minRepeats` plafonné à 2, surchargé par `manualLrtOverrideSec` si $\ge 0$, sinon repli Basic MOST `parseBasicMost(op.mostCode).sec` si $D \le 0$) :
 
 | Mode de fréquence | Temps amorti par pièce ($s/\text{pc}$) | Occurrences par pièce |
 | --- | --- | --- |
@@ -321,8 +321,8 @@ Le statut `sampleSufficient` est vrai si $n \ge N_{\text{req}}$. L'indice $t_{\a
 ### 13.3 Surcharges par opération, Chronomètre Live autonome & Basic MOST
 - Chaque opération manuelle accepte des surcharges optionnelles `ratingPctOverride` et `pfdPctOverride` primant sur la méthodologie globale (toujours ignorées pour les opérations `MACHINE`).
 - **Mode Chronomètre Gemba Live autonome (`#view-live`)** : espace dédié totalement découplé des fichiers vidéo (`isLiveStopwatch = true`, `durationSec = 0`) permettant de créer des sessions Live sur un projet vierge (0 vidéo), d'ajouter des étapes à chaud et de chronométrer directement au poste pour alimenter Gantt, Yamazumi et Statistiques (et inversement de lancer le chrono Live sur une tâche SMED).
-- **Temps prédéterminés Basic MOST** : le parseur `parseBasicMost(code)` décode la syntaxe standard (*General/Controlled/Tool Move* `Ax Bx Gx ... Mx Xx Ix Px`, insensible aux espaces/casse), somme les indices et convertit automatiquement en TMU puis en secondes (fournissant aussi la référence `LRT = Moyenne = Médiane = Min` si $n = 0$) :
-  $$\text{TMU} = 10 \times \sum \text{indices}, \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
+- **Temps prédéterminés Basic MOST** : le parseur `parseBasicMost(code)` décode la syntaxe standard (*General/Controlled/Tool Move* — symboles `A, B, G, M, X, I, P, T, W, K, F, S, U` suivis d'un indice, insensible aux espaces/casse, avec multiplicateurs `(…)*k` et `X2*k`), somme les indices pondérés et convertit automatiquement en TMU puis en secondes (fournissant aussi la référence `LRT = Moyenne = Médiane = Min` si $n = 0$) :
+  $$\text{TMU} = 10 \times \sum_{k} (\text{indice}_k \cdot \text{mult}_k), \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
 
 ---
 

@@ -10,8 +10,8 @@ This document specifies every mathematical formula and deterministic rule implem
 - **Display conversions**:
   - Centiminutes (BTE): `1 cmin = 0.6 s` ($\text{cmin} = t / 0.6$, $100\ \text{cmin} = 1\ \text{min}$).
   - Time Measurement Units (MTM/MOST): `1 TMU = 0.036 s` ($\text{TMU} = t / 0.036$, $100\,000\ \text{TMU} = 1\ \text{h}$).
-- **Basic MOST parser (`parseBasicMost`)**: Parses sequences of letter+integer tokens (`Ax Bx Gx ... Mx Xx Ix Px`, case- and whitespace-insensitive; non-zero index count $\ge 1$) and converts:
-  $$\text{TMU} = 10 \times \sum_{k} \text{index}_k, \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
+- **Basic MOST parser (`parseBasicMost`)**: Parses sequences of letter+integer tokens (`A, B, G, M, X, I, P, T, W, K, F, S, U` + index, case- and whitespace-insensitive, supporting repeat multipliers `(…)*k` and `X2*k`; token count $\ge 1$) and converts:
+  $$\text{TMU} = 10 \times \sum_{k} (\text{index}_k \cdot \text{mult}_k), \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
 - **Valid observation & unit time**: For a valid, non-excluded observation with $0 \le t_{\text{start}} \le t_{\text{end}}$ and batch size $B = \max(1, \text{batchSize})$:
   $$\text{rawSec} = \max(0, t_{\text{end}} - t_{\text{start}}), \qquad u = \frac{\text{rawSec}}{B}$$
 - **Non-contiguous / interrupted segments (`collapseSegments`)**: Observations sharing the same `(operationId, segmentGroupId)` are merged into a single logical occurrence before statistical aggregation:

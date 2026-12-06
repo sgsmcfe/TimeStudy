@@ -39,8 +39,8 @@ src/
 ├── styles/                          # Structured vanilla CSS (tokens, app, A3 print)
 └── components/
     ├── Sidebar.tsx, common.tsx
-    ├── phase1/                      # Phase1Workspace, LiveStopwatchWorkspace, VideoPlayerPanel (+ dual compare), ContextBar, SyntheticStage, QuickCaptureBar, MultiTrackTimeline, SmartInspectorPanel
-    └── phase2/                      # ExecutiveOverview, VariationsMudasView, GanttView, PertView, YamazumiView, StandardWorkSopView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView, MethodologySettingsView, ExportsReportView, charts, PipVideoModal, shared
+    ├── phase1/                      # Phase1Workspace, LiveStopwatchWorkspace, VideoPlayerPanel (+ dual compare), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
+    └── phase2/                      # ExecutiveOverview, VariationsMudasView, GanttView, PertView, YamazumiView, StandardWorkSopView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView, MethodologySettingsView, ExportsReportView, charts, shared (+ PipVideoModal)
 ```
 
 ---
