@@ -4,6 +4,7 @@ import { VIEW_LABELS, viewPillar, type PillarId, type ViewId } from './state/Stu
 import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { LiveStopwatchWorkspace } from './components/phase1/LiveStopwatchWorkspace';
+import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
 import { VariationsMudasView } from './components/phase2/VariationsMudasView';
 import { GanttView } from './components/phase2/GanttView';
@@ -54,12 +55,14 @@ export function App() {
   };
 
   const isCapture = view === 'phase1' || view === 'live';
+  const isMesure = pillar === 'mesure';
   const sim = project.kaizen.active;
   const pdcaCount = (project.kaizen.pdca ?? []).length;
   const content = (() => {
     switch (view) {
       case 'phase1': return <Phase1Workspace />;
       case 'live': return <LiveStopwatchWorkspace />;
+      case 'layout': return <LayoutEditorView />;
       case 'overview': return <ExecutiveOverview />;
       case 'variations': return <VariationsMudasView />;
       case 'gantt': return <GanttView />;
@@ -76,7 +79,7 @@ export function App() {
     }
   })();
   return (
-    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${ui.a3 ? 'a3' : ''} ${sim && !isCapture ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
+    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${ui.a3 ? 'a3' : ''} ${sim && !isMesure ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
       <Sidebar />
       <main className="main">
         <div className="topbar">
@@ -88,22 +91,22 @@ export function App() {
           <b id="view-title">{VIEW_LABELS[view]}</b>
           <span className="muted small">· {project.name}</span>
           <span className="spacer" />
-          {!isCapture ? (
+          {!isMesure ? (
             <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
               <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data">📏 Measured</button>
               <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data">🧪 Simulation</button>
             </div>
           ) : (
-            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations">📏 Measured data</span>
+            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations and baseline geometry">📏 Measured baseline</span>
           )}
-          <button className="btn sm" id="btn-quick-pdca" onClick={() => store.setView('pdca')} title="Open PDCA & Action Plan">✅ PDCA ({pdcaCount})</button>
-          {!isCapture ? <button className={`btn sm ${ui.a3 ? 'on' : ''}`} id="btn-a3" onClick={() => store.setUiFlag({ a3: !ui.a3 })} title="Presentation mode (A3)">{ui.a3 ? 'Exit presentation' : '🖥 Presentation (A3)'}</button> : null}
+          <button className="btn sm" id="btn-quick-pdca" onClick={() => store.setView('pdca')} title="Open PDCA & Kaizen ROI Hub">✅ PDCA ({pdcaCount})</button>
+          {!isMesure ? <button className={`btn sm ${ui.a3 ? 'on' : ''}`} id="btn-a3" onClick={() => store.setUiFlag({ a3: !ui.a3 })} title="Presentation mode (A3)">{ui.a3 ? 'Exit presentation' : '🖥 Presentation (A3)'}</button> : null}
           <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
           <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
         </div>
-        {sim && !isCapture ? (
+        {sim && !isMesure ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span>🧪 <b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, scenarios &amp; PDCA do <b>not</b> alter your measured baseline.</span>
+            <span>🧪 <b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, SMED, VSM &amp; PDCA do <b>not</b> alter your measured baseline.</span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => store.setSimulationMode(false)}>Return to Measured</button>
           </div>

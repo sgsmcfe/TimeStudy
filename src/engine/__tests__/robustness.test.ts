@@ -8,6 +8,7 @@ import { computeSpaghetti } from '../spaghetti';
 import { computeVsm } from '../vsm';
 import { computeCapacity, computeTakt } from '../capacity';
 import { computeSmed, computeKaizenRoi } from '../smed';
+import { evaluatePdcaPortfolio } from '../pdca';
 import { computeYamazumiErgo } from '../ergonomics';
 import { observedGantt, standardGantt } from '../gantt';
 import { emptyProject } from '../../data/defaults';
@@ -30,6 +31,7 @@ export function runAllEngines(p: Project) {
   walk(standardGantt(p, 'operator', a)); walk(standardGantt(p, 'station', a));
   walk(computeSmed(p, a));
   walk(computeKaizenRoi(p, a));
+  walk(evaluatePdcaPortfolio(p, a));
   walk(computeYamazumiErgo(p, yamCur));
   autoBalanceRpw(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
   return { a, nums };

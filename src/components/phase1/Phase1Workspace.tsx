@@ -7,6 +7,7 @@ import { QuickCaptureBar } from './QuickCaptureBar';
 import { SmartInspectorPanel } from './SmartInspectorPanel';
 import { Seg } from '../common';
 import type { Prefs } from '../../storage/persistence';
+import type { CaptureScope } from '../../state/actions';
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -63,10 +64,23 @@ export function Phase1Workspace() {
 
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
-      <div className="row" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
+      <div className="row wrap" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
         <div className="seg" role="group" aria-label="Capture mode">
           <button type="button" id="btn-mode-video" className="on">🎬 Video Mode</button>
           <button type="button" id="btn-switch-live" onClick={() => store.setView('live')}>⏱ Live Mode</button>
+        </div>
+        <div id="capture-scope-switch" className="row" style={{ gap: 6 }}>
+          <span className="small muted">Focus</span>
+          <Seg<CaptureScope>
+            label="Capture focus"
+            value={ui.captureScope}
+            onChange={v => store.setUiFlag({ captureScope: v })}
+            options={[
+              { v: 'all', l: 'All' },
+              { v: 'time_study', l: '⏱ Time Study' },
+              { v: 'smed', l: '⚡ SMED' },
+            ]}
+          />
         </div>
         <span className="small muted">Layout</span>
         <Seg<Prefs['layout']> label="Workspace layout" value={layout} onChange={v => store.setPrefs({ layout: v })}
@@ -80,7 +94,7 @@ export function Phase1Workspace() {
       <QuickCaptureBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragging.current = false; }}>
         <div style={{ ...videoStyle, display: 'flex', minHeight: 0, minWidth: 0 }}><div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div></div>
-        {layout !== 'cinema' ? <div className={`splitter ${layout === 'split_h' ? 'v' : 'h'}`} role="separator" aria-label="Resize panels" onPointerDown={e => { dragging.current = true; (e.currentTarget as Element).setPointerCapture?.(e.pointerId); }} /> : null}
+        {layout !== 'cinema' ? <div className={`splitter ${layout === 'split_h' ? 'v' : 'h'}`} role="separator" aria-label="Resize panels" onPointerDown={e => { dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} /> : null}
         <div className="p1-bottom" style={layout === 'cinema' ? { flex: '0 0 34%' } : undefined}>
           <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
           {layout !== 'cinema' ? <div className="p1-side"><SmartInspectorPanel /></div> : null}

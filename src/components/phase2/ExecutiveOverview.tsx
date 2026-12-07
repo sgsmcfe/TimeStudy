@@ -7,7 +7,8 @@ import { computeYamazumi } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeVsm } from '../../engine/vsm';
 import { computeCapacity, computeTakt } from '../../engine/capacity';
-import { computeKaizenRoi } from '../../engine/smed';
+import { computeSmed } from '../../engine/smed';
+import { evaluatePdcaPortfolio } from '../../engine/pdca';
 import { manualStandardFactor, primaryOperator } from '../../engine/statistics';
 import { checkPrecedenceViolations } from '../../engine/pert';
 import { fmtInt } from '../../engine/timeFormat';
@@ -21,7 +22,8 @@ export function ExecutiveOverview() {
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
   const vsm = useMemo(() => computeVsm(project, project.methodology?.vsmDefaultPace ?? 'takt', a, { future: sim }), [project, sim, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.takt, project.methodology, yam]);
-  const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
+  const smed = useMemo(() => computeSmed(project, a, { future: sim }), [project, a, sim]);
+  const portfolio = useMemo(() => evaluatePdcaPortfolio(project, a), [project, a]);
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const stdFactor = manualStandardFactor(project.methodology);
@@ -44,7 +46,7 @@ export function ExecutiveOverview() {
       {pertViolations.length > 0 ? (
         <div className="card" style={{ borderColor: 'var(--muda)', background: 'color-mix(in srgb, var(--muda) 8%, var(--panel))', marginBottom: 12 }}>
           <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12 }}>
-            <b style={{ color: 'var(--muda)' }}>⛔ {pertViolations.length} PERT Precedence Violation(s)</b>
+            <b style={{ color: 'var(--bad)' }}>⛔ {pertViolations.length} PERT Precedence Violation(s)</b>
             <span className="muted">({pertViolations.map(v => `${v.toName} before ${v.fromName}`).join('; ')})</span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => store.setView('pert')}>Fix in PERT →</button>
@@ -59,9 +61,12 @@ export function ExecutiveOverview() {
         <Kpi label="Lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />
         <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
         <Kpi label="Lead time / PCE" value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
+        {smed.tasks.length > 0 ? (
+          <Kpi label={sim ? 'SMED Downtime (Sim)' : 'SMED Downtime'} value={fmt(smed.internalDowntimeAfterSec)} tone={smed.downtimeSavedSec > 0 ? 'good' : undefined} sub={smed.downtimeSavedSec > 0 ? `-${smed.downtimeSavedPct.toFixed(0)}% vs baseline` : `${smed.tasks.length} steps`} />
+        ) : null}
         <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% utilization` : 'n/a'} />
-        {roi.totalAnnualSavings > 0 ? (
-          <Kpi label="Simulated Kaizen ROI" value={`${fmtInt(roi.totalAnnualSavings)} ${roi.currency}/yr`} tone="good" sub={roi.paybackMonths > 0 ? `Payback ${roi.paybackMonths.toFixed(1)} mo` : `${roi.laborHoursSavedPerYear.toFixed(0)}h/yr saved`} />
+        {portfolio.totalAnnualSavings > 0 ? (
+          <Kpi id="kpi-overview-roi" label="PDCA Consolidated ROI" value={`${fmtInt(portfolio.totalAnnualSavings)} ${portfolio.currency}/yr`} tone="good" sub={portfolio.paybackMonths > 0 ? `Payback ${portfolio.paybackMonths.toFixed(1)} mo` : `${portfolio.totalAnnualHoursSaved.toFixed(0)}h/yr saved`} />
         ) : null}
       </div>
       <div className="grid2">

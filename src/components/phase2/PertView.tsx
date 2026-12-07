@@ -127,7 +127,7 @@ export function PertView() {
       {violations.length > 0 ? (
         <div className="card" style={{ borderColor: 'var(--muda)', background: 'color-mix(in srgb, var(--muda) 8%, var(--panel))', marginBottom: 14 }} id="pert-violations-alert">
           <div className="card-b">
-            <b style={{ color: 'var(--muda)' }}>⛔ Precedence Violation(s) in current Yamazumi assignment:</b>
+            <b style={{ color: 'var(--bad)' }}>⛔ Precedence Violation(s) in current Yamazumi assignment:</b>
             <ul style={{ margin: '6px 0 0 18px', fontSize: 12 }}>
               {violations.map((v, i) => (
                 <li key={i}>
@@ -158,12 +158,14 @@ export function PertView() {
               <button
                 type="button"
                 className="btn sm"
+                id="btn-pert-pdca"
                 onClick={() => store.addPdcaAction({
                   title: `Reduce PERT critical path (${fmt(pert.projectDurationSec)})`,
                   source: 'pert',
                   operationIds: pert.criticalPathIds,
                   reductionMode: 'pct',
                   reductionValue: 15,
+                  simLink: { kind: 'op_reduction', meta: `Critical Path -15% (${pert.criticalPathIds.length} ops)` },
                 })}
               >
                 + PDCA critical path
@@ -332,7 +334,7 @@ export function PertView() {
                     <td>
                       {n.critical ? <span className="badge bad">Critical</span> : <span className="badge good">Float</span>}
                       {bufEdges.length ? (
-                        <span className="badge" style={{ marginLeft: 4, borderColor: '#0ea5e9', color: '#0ea5e9' }} title={`Decoupled by WIP buffer: ${bufEdges.map(e => e.decoupledByBuffer?.name).join(', ')}`}>
+                        <span className="badge" style={{ marginLeft: 4, borderColor: 'var(--accent)', color: 'var(--accent-text)' }} title={`Decoupled by WIP buffer: ${bufEdges.map(e => e.decoupledByBuffer?.name).join(', ')}`}>
                           📦 Buffered
                         </span>
                       ) : null}

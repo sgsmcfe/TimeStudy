@@ -9,6 +9,10 @@ export interface SmedTaskResult {
   op: Operation;
   smedType: 'internal' | 'external';
   crewIndex: number;
+  baselineSmedType: 'internal' | 'external';
+  baselineCrewIndex: number;
+  isMeasured: boolean;
+  obsCount: number;
   beforeSec: number;
   afterSec: number;
   startSec: number;
@@ -40,8 +44,8 @@ export interface SmedResult {
 /**
  * SMED (Single-Minute Exchange of Die) calculation engine across Shingo's 4 stages:
  * 1. Measure sequential changeover tasks (off_cycle `per_changeover` or tagged `smedType`)
- * 2. Separate Internal (IED, machine stopped) vs External (OED, masked while machine runs)
- * 3. Parallelize internal tasks across 1..K crews (pit-crew schedule)
+ * 2. Separate Internal (IED, machine stopped) vs External (OED, masked while machine runs) — baseline or via PDCA `smedEffect`
+ * 3. Parallelize internal tasks across 1..K crews (pit-crew schedule) — baseline or via PDCA `smedEffect`
  * 4. Apply Kaizen/PDCA duration reductions to compute downtime saved & new recommended lot size (EPEI)
  */
 export function computeSmed(
@@ -54,6 +58,8 @@ export function computeSmed(
     .filter(o => o.scope === 'off_cycle' && (o.frequencyConfig?.mode === 'per_changeover' || o.smedType !== undefined))
     .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
+  const enabledPdca = future ? (project.kaizen.pdca ?? []).filter(a => a.enabled) : [];
+
   let sequentialTotalSec = 0;
   let externalRunSec = 0;
   let maxCrew = 1;
@@ -62,15 +68,27 @@ export function computeSmed(
     const rawStat = analysis.offCycle[op.id];
     const beforeSec = standardizeManualSec(rawStat?.rawSec ?? 0, op.category, project.methodology, op);
     let afterSec = beforeSec;
+    const baselineSmedType: 'internal' | 'external' = op.smedType ?? 'internal';
+    const baselineCrewIndex = clamp(Math.floor(safe(op.smedCrewIndex, 1)), 1, 8);
+    let smedType: 'internal' | 'external' = baselineSmedType;
+    let crewIndex = baselineCrewIndex;
+
     if (future) {
       const prev = computeOpKaizen(project, op, 'lrt', analysis, true);
       if (prev.beforeSec > EPS) afterSec = beforeSec * (prev.afterSec / prev.beforeSec);
+      for (const act of enabledPdca) {
+        if (!act.operationIds.includes(op.id) || !act.smedEffect) continue;
+        if (act.smedEffect.kind === 'externalize') smedType = 'external';
+        else if (act.smedEffect.kind === 'parallelize') {
+          crewIndex = clamp(Math.floor(safe(act.smedEffect.targetCrewIndex, 2)), 1, 8);
+        }
+      }
     }
-    const smedType: 'internal' | 'external' = op.smedType ?? 'internal';
-    const crewIndex = clamp(Math.floor(safe(op.smedCrewIndex, 1)), 1, 8);
     if (smedType === 'internal') maxCrew = Math.max(maxCrew, crewIndex);
     sequentialTotalSec += beforeSec;
-    return { op, smedType, crewIndex, beforeSec, afterSec };
+    const obsCount = rawStat?.n ?? 0;
+    const isMeasured = rawStat?.source === 'video';
+    return { op, smedType, crewIndex, baselineSmedType, baselineCrewIndex, isMeasured, obsCount, beforeSec, afterSec };
   });
 
   // Pack crew lanes sequentially
@@ -80,6 +98,12 @@ export function computeSmed(
   const extItems: SmedTaskResult[] = [];
   let extClock = 0;
 
+  for (const t of rawTasks) {
+    if (t.baselineSmedType === 'internal') {
+      crewClockBefore.set(t.baselineCrewIndex, (crewClockBefore.get(t.baselineCrewIndex) ?? 0) + t.beforeSec);
+    }
+  }
+
   const tasks: SmedTaskResult[] = rawTasks.map(t => {
     if (t.smedType === 'external') {
       const item: SmedTaskResult = { ...t, startSec: extClock, endSec: extClock + t.afterSec };
@@ -88,8 +112,6 @@ export function computeSmed(
       extItems.push(item);
       return item;
     }
-    const cb = crewClockBefore.get(t.crewIndex) ?? 0;
-    crewClockBefore.set(t.crewIndex, cb + t.beforeSec);
     const ca = crewClockAfter.get(t.crewIndex) ?? 0;
     const item: SmedTaskResult = { ...t, startSec: ca, endSec: ca + t.afterSec };
     crewClockAfter.set(t.crewIndex, ca + t.afterSec);
@@ -101,12 +123,13 @@ export function computeSmed(
 
   const lanes: SmedLane[] = [];
   let internalDowntimeBeforeSec = 0;
+  for (const totB of crewClockBefore.values()) {
+    internalDowntimeBeforeSec = Math.max(internalDowntimeBeforeSec, totB);
+  }
   let internalDowntimeAfterSec = 0;
   for (let c = 1; c <= maxCrew; c++) {
     const items = crewItems.get(c) ?? [];
     const tot = crewClockAfter.get(c) ?? 0;
-    const totBefore = crewClockBefore.get(c) ?? 0;
-    internalDowntimeBeforeSec = Math.max(internalDowntimeBeforeSec, totBefore);
     internalDowntimeAfterSec = Math.max(internalDowntimeAfterSec, tot);
     if (items.length || c === 1) {
       lanes.push({ key: `crew-${c}`, label: `Crew ${c} · Internal (IED)`, kind: 'internal', totalSec: tot, items });

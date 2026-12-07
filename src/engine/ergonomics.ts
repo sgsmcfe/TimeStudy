@@ -79,17 +79,17 @@ export const defaultErgoAssessment = (): ErgoAssessment => ({
 });
 
 export function rebaColor(score: number): string {
-  if (score <= 0) return '#94a3b8';
-  if (score === 1) return '#10b981';
-  if (score <= 3) return '#84cc16';
-  if (score <= 7) return '#f59e0b';
-  if (score <= 10) return '#f97316';
-  return '#ef4444';
+  if (score <= 0) return '#475569';
+  if (score === 1) return '#047857';
+  if (score <= 3) return '#15803d';
+  if (score <= 7) return '#b45309';
+  if (score <= 10) return '#c2410c';
+  return '#b91c1c';
 }
 
 /** Deterministic REBA score (1..15) per Hignett & McAtamney (2000). */
 export function computeReba(e?: ErgoAssessment): RebaResult {
-  if (!e) return { assessed: false, scoreA: 0, scoreB: 0, scoreC: 0, finalScore: 0, level: 'negligible', actionLabel: 'Not assessed', color: '#94a3b8' };
+  if (!e) return { assessed: false, scoreA: 0, scoreB: 0, scoreC: 0, finalScore: 0, level: 'negligible', actionLabel: 'Not assessed', color: '#475569' };
   const trunk = clamp(Math.round(safe(e.trunk, 1)), 1, 5);
   const neck = clamp(Math.round(safe(e.neck, 1)), 1, 3);
   const legs = clamp(Math.round(safe(e.legs, 1)), 1, 4);
@@ -119,7 +119,7 @@ export function computeReba(e?: ErgoAssessment): RebaResult {
 
 /** Deterministic RULA score (1..7) per McAtamney & Corlett (1993). */
 export function computeRula(e?: ErgoAssessment): RulaResult {
-  if (!e) return { assessed: false, scoreA: 0, scoreB: 0, finalScore: 0, level: 'acceptable', actionLabel: 'Not assessed', color: '#94a3b8' };
+  if (!e) return { assessed: false, scoreA: 0, scoreB: 0, finalScore: 0, level: 'acceptable', actionLabel: 'Not assessed', color: '#475569' };
   const upper = clamp(Math.round(safe(e.upperArm, 1)), 1, 6);
   const lower = clamp(Math.round(safe(e.lowerArm, 1)), 1, 2);
   const wrist = clamp(Math.round(safe(e.wrist, 1)), 1, 3);
@@ -141,7 +141,7 @@ export function computeRula(e?: ErgoAssessment): RulaResult {
   else if (finalScore >= 5) { level = 'change_soon'; actionLabel = 'Investigate & change soon'; }
   else if (finalScore >= 3) { level = 'investigate'; actionLabel = 'Further investigation needed'; }
 
-  const color = finalScore >= 7 ? '#ef4444' : finalScore >= 5 ? '#f97316' : finalScore >= 3 ? '#f59e0b' : '#10b981';
+  const color = finalScore >= 7 ? '#b91c1c' : finalScore >= 5 ? '#c2410c' : finalScore >= 3 ? '#b45309' : '#047857';
   return { assessed: true, scoreA, scoreB, finalScore, level, actionLabel, color };
 }
 

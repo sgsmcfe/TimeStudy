@@ -43,6 +43,7 @@ export function QuickCaptureBar() {
       <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} title="Jump to any operation by name or code (/)">
         🔍 Jump to Op… <span className="kbd">/</span>
       </button>
+      {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
       <span className="spacer" />
       <Check id="chk-filter-op" checked={ui.filterByOperator} onChange={b => store.setUiFlag({ filterByOperator: b })} label={`Filter timeline (${activeOperator?.code ?? 'op'})`} />
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
@@ -86,7 +87,7 @@ export function QuickJumpPalette() {
     <div className="jump-backdrop" id="jump-palette" role="dialog" aria-label="Jump to operation" onClick={() => store.setUiFlag({ jumpOpen: false })}>
       <div className="jump-box card" onClick={e => e.stopPropagation()}>
         <div className="row" style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
-          <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder="Search or type a new operation name…"
+          <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder={ui.captureScope === 'smed' ? 'Search or type a new SMED step…' : 'Search or type a new operation name…'}
             value={query} onChange={e => { setQuery(e.target.value); setIdx(0); }}
             onKeyDown={e => {
               if (e.key === 'Escape') { e.preventDefault(); store.setUiFlag({ jumpOpen: false }); }
@@ -105,6 +106,7 @@ export function QuickJumpPalette() {
             const st = project.stations.find(s => s.id === op.defaultStationId);
             const opr = project.operators.find(x => x.id === op.defaultOperatorId);
             const rec = !!ui.openCaptures[op.id];
+            const isSmed = op.scope === 'off_cycle' && (op.frequencyConfig?.mode === 'per_changeover' || op.smedType !== undefined);
             return (
               <button key={op.id} type="button" className={`jump-item ${i === safeIdx ? 'sel' : ''}`} data-jump-op={op.id}
                 onMouseEnter={() => setIdx(i)} onClick={() => pick(op.id)}>
@@ -112,7 +114,7 @@ export function QuickJumpPalette() {
                 <span className="mono small faint">{op.code}</span>
                 <span className="grow" style={{ textAlign: 'left' }}>{op.name}</span>
                 {rec ? <span className="badge bad">REC</span> : null}
-                {op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}
+                {isSmed ? <span className="badge nnva">SMED</span> : op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}
                 {st ? <span className="badge">{st.code}</span> : null}
                 {opr ? <span className="small muted">{opr.code}</span> : null}
               </button>

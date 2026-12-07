@@ -136,7 +136,20 @@ export interface TaktConfig {
 export interface LrtConfig { tolerancePct: number; toleranceSec: number; minRepeats: number; variationThresholdPct: number; }
 
 export type PdcaPhase = 'P' | 'D' | 'C' | 'A';
-export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'pert' | 'spaghetti' | 'vsm' | 'capacity' | 'smed' | 'ergo' | 'sop' | 'general';
+export type PdcaSource = 'muda' | 'yamazumi' | 'gantt' | 'pert' | 'spaghetti' | 'vsm' | 'capacity' | 'smed' | 'ergo' | 'sop' | 'layout' | 'general';
+export interface PdcaSmedEffect {
+  kind: 'externalize' | 'parallelize' | 'streamline';
+  targetCrewIndex?: number;
+}
+export interface PdcaVsmEffect {
+  bufferId: string;
+  targetWipAvg: number;
+}
+export interface PdcaSimLink {
+  kind: 'op_reduction' | 'muda_pct' | 'smed' | 'vsm_wip' | 'station_parallel' | 'op_split' | 'walking' | 'ergo' | 'capacity';
+  refId?: string;
+  meta?: string;
+}
 export interface PdcaAction {
   id: string;
   title: string;
@@ -152,6 +165,12 @@ export interface PdcaAction {
   note: string;
   /** Optional one-off implementation CapEx for ROI / payback calculation. */
   capexCost?: number;
+  /** Optional SMED simulation transformation driven by this PDCA card. */
+  smedEffect?: PdcaSmedEffect;
+  /** Optional Mini-VSM WIP buffer reduction target driven by this PDCA card. */
+  vsmEffect?: PdcaVsmEffect;
+  /** Optional structured link back to the originating simulation action/parameter. */
+  simLink?: PdcaSimLink;
 }
 export interface KaizenSplit {
   /** Custom name for the first sub-task (remains on primary bar). */

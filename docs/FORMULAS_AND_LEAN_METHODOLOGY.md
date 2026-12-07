@@ -1,6 +1,6 @@
 # Formulas & Lean Methodology
 
-This document specifies every mathematical formula and deterministic rule implemented in `src/engine/` so Lean engineers can audit and verify every KPI produced by TimeStudy (`v1.1.0`).
+This document specifies every mathematical formula and deterministic rule implemented in `src/engine/` so Lean engineers can audit and verify every KPI produced by TimeStudy (`v1.2.0`).
 
 ---
 
@@ -133,8 +133,8 @@ Raw off-cycle duration $D$ uses `frequencyConfig.manualDurationSec` when $> 0$, 
 ## 8. Mini-VSM & Little's Law (`vsm.ts`)
 
 - Groups consecutive cyclic operations sharing `(primaryStation, primaryOperator)`, split at WIP buffers.
-- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and normalized $\text{WIP}_j = \text{clamp}(\text{wipAvg}, \text{wipMin}, \text{wipMax})$:
-  $$\text{waitSec}_j = \text{WIP}_j \times P, \qquad \text{LeadTime} = \text{ProcessTime} + \sum_j \text{waitSec}_j$$
+- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and normalized $\text{WIP}_j = \text{clamp}(\text{wipAvg}, \text{wipMin}, \text{wipMax})$ (overridden when future-state PDCA actions specify `vsmEffect.targetWipAvg` via $\min(\text{wipAvg}, \text{targetWipAvg})$):
+  $$\text{waitSec}_j = \text{WIP}^{\text{eff}}_j \times P, \qquad \text{LeadTime} = \text{ProcessTime} + \sum_j \text{waitSec}_j$$
   $$\text{PCE\%} = \min\!\left(100,\; \frac{\text{VA}}{\text{LeadTime}} \times 100\right)$$
 
 ---
@@ -149,20 +149,23 @@ Raw off-cycle duration $D$ uses `frequencyConfig.manualDurationSec` when $> 0$, 
 
 ---
 
-## 10. SMED 4-Stage Pit-Crew, EPEI Lot Sizing & Financial Kaizen ROI (`smed.ts`)
+## 10. SMED 4-Stage Pit-Crew & Master PDCA ROI Engine (`smed.ts`, `pdca.ts`)
 
 ### 10.1 SMED 4-Stage Engine (`computeSmed`)
 For changeover operations (`scope === 'off_cycle'` with `mode === 'per_changeover'` or `smedType` defined):
 1. Sequential baseline total: $T_{\text{seq}} = \sum_i d_i^{\text{before}}$.
-2. External (`OED`) tasks move outside downtime ($T_{\text{ext}} = \sum_{i \in \text{OED}} d_i^{\text{after}}$); Internal (`IED`) tasks pack sequentially per assigned crew $k \in \{1 \dots K\}$:
-   $$T_{\text{IED}}^{\text{before}} = \max_{k} \sum_{i \in \text{IED}_k} d_i^{\text{before}}, \qquad T_{\text{IED}}^{\text{after}} = \max_{k} \sum_{i \in \text{IED}_k} d_i^{\text{after}}$$
+2. In Future State, baseline `op.smedType` and `op.smedCrewIndex` remain untouched while enabled PDCA cards (`act.smedEffect` = `'externalize' | 'parallelize' | 'streamline'`) switch tasks to External (`OED`, $T_{\text{ext}} = \sum_{i \in \text{OED}} d_i^{\text{after}}$) or pack Internal (`IED`) tasks sequentially across crew lanes $k \in \{1 \dots K\}$:
+   $$T_{\text{IED}}^{\text{before}} = \max_{k} \sum_{i \in \text{IED}_k^{\text{base}}} d_i^{\text{before}}, \qquad T_{\text{IED}}^{\text{after}} = \max_{k} \sum_{i \in \text{IED}_k^{\text{future}}} d_i^{\text{after}}$$
 3. Downtime saved & proportional **EPEI lot size** (`lotSizeBefore` = max `piecesInterval`, default `100`):
    $$\Delta T_{\text{SMED}} = \max\!\left(0,\; T_{\text{seq}} - T_{\text{IED}}^{\text{after}}\right), \qquad Q_{\text{after}} = \max\!\left(1,\; \text{round}\!\left(Q_{\text{before}} \cdot \frac{T_{\text{IED}}^{\text{after}}}{T_{\text{seq}}}\right)\right)$$
 
-### 10.2 Financial Kaizen ROI & CapEx Payback (`computeKaizenRoi`)
-With annual demand $D_{\text{annual}} = \text{demandPerWeek} \times W$, hourly labor rate $R_{\text{labor}}$, hourly machine downtime rate $R_{\text{downtime}}$, and $F_{\text{co}}$ changeovers/week:
-$$\text{LaborSavings/yr} = \frac{\max(0, M_{\text{cur}} - M_{\text{fut}}) \cdot D_{\text{annual}}}{3600} \cdot R_{\text{labor}}, \qquad \text{SmedSavings/yr} = \frac{\Delta T_{\text{SMED}} \cdot F_{\text{co}} \cdot W}{3600} \cdot R_{\text{downtime}}$$
-$$\text{TotalCapEx} = \sum_{a \in \text{PDCA}_{\text{enabled}}} \max(0, \text{capexCost}_a), \qquad \text{Payback (mo)} = \frac{\text{TotalCapEx}}{\text{TotalAnnualSavings}} \times 12$$
+### 10.2 Marginal PDCA Action Impact & Consolidated Portfolio ROI (`pdca.ts`)
+To keep `3. PDCA` as the single master source of ROI across all modules (`muda`, `yamazumi`, `pert`, `smed`, `spaghetti`, `vsm`, `ergo`, `capacity`, `general`) with **zero double counting**:
+- **Marginal card impact (`evaluatePdcaAction`)**: Evaluates the exact counterfactual difference between portfolio states *with* action $a$ enabled vs *without* action $a$ ($\Delta C_a = \max(0, M^{-a} - M^{+a})$, $\Delta \text{SMED}_a$, $\Delta \text{BN}_a$, $\Delta \text{Lead}_a$, $\Delta \text{WIP}_a$).
+- **Holistic consolidated portfolio (`evaluatePdcaPortfolio`)**: With annual demand $D_{\text{annual}} = \text{demandPerWeek} \times W$, hourly labor rate $R_{\text{labor}}$, machine downtime rate $R_{\text{downtime}}$, and $F_{\text{co}}$ changeovers/week:
+  $$\text{LaborSavings/yr} = \frac{\max(0, M_{\text{before}} - M_{\text{after}}) \cdot D_{\text{annual}}}{3600} \cdot R_{\text{labor}}, \qquad \text{SmedSavings/yr} = \frac{\Delta T_{\text{SMED}} \cdot F_{\text{co}} \cdot W}{3600} \cdot R_{\text{downtime}}$$
+  $$\text{TotalAnnualSavings} = \text{LaborSavings/yr} + \text{SmedSavings/yr}, \qquad \text{TotalCapEx} = \sum_{a \in \text{PDCA}_{\text{enabled}}} \max(0, \text{capexCost}_a)$$
+  $$\text{NetFirstYearBenefit} = \text{TotalAnnualSavings} - \text{TotalCapEx}, \qquad \text{Payback (mo)} = \frac{\text{TotalCapEx}}{\text{TotalAnnualSavings}} \times 12$$
 
 ---
 
@@ -176,5 +179,5 @@ $$\text{TotalCapEx} = \sum_{a \in \text{PDCA}_{\text{enabled}}} \max(0, \text{ca
 
 ## 12. Study Baseline Diff T0 vs T1 (`studyDiff.ts`)
 
-`compareStudies(base, target)` matches operations by `id` (fallback: trimmed case-insensitive `name`), compares 7 core KPIs (Bottleneck, LBE, Headcount, Muda Lost, Walking/pc, Lead Time, PCE) and computes per-operation delta and Kaizen realization:
+`compareStudies(base, target)` matches operations by `id` (fallback: trimmed case-insensitive `name`), compares **8 core KPIs** (Bottleneck cycle, Line balance efficiency, Theoretical headcount, Muda lost vs LRT, Walking per piece, Lead time, Process Cycle Efficiency, SMED downtime / setup) and computes per-operation delta and Kaizen realization:
 $$\text{Realization\%} = \min\!\left(200,\; \frac{\max(0, T_0 - T_1)}{\max(0, T_0 - T_{\text{sim}})} \times 100\right)$$

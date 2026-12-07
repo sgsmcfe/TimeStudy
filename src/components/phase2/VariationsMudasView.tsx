@@ -88,7 +88,14 @@ export function VariationsMudasView() {
                   <td>
                     {!r.unexplained ? (
                       <button type="button" className="btn sm" data-muda-pdca={r.key}
-                        onClick={() => store.addPdcaAction({ title: `Reduce ${r.name} waste`, source: 'muda', mudaTagId: r.key, reductionMode: 'pct', reductionValue: 50 })}>+ PDCA</button>
+                        onClick={() => store.addPdcaAction({
+                          title: `Reduce ${r.name} waste`,
+                          source: 'muda',
+                          mudaTagId: r.key,
+                          reductionMode: 'pct',
+                          reductionValue: project.kaizen.mudaReductionPct?.[r.key] ?? 50,
+                          simLink: { kind: 'muda_pct', refId: r.key, meta: `-${project.kaizen.mudaReductionPct?.[r.key] ?? 50}% ${r.name}` },
+                        })}>+ PDCA</button>
                     ) : null}
                   </td>
                 </tr>
@@ -129,7 +136,10 @@ export function VariationsMudasView() {
               <td><input type="number" min={10} max={250} disabled={isMachine} style={{ width: 58 }} aria-label={`Rating % for ${op.name}`} value={op.ratingPctOverride ?? ''} placeholder={isMachine ? '100' : String(project.methodology?.performanceRatingPct ?? 100)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, ratingPctOverride: e.target.value === '' ? undefined : Math.max(10, Number(e.target.value) || 100) } : x)) }), `rating:${op.id}`)} /></td>
               <td><input type="number" min={0} max={50} disabled={isMachine} style={{ width: 54 }} aria-label={`PFD % for ${op.name}`} value={op.pfdPctOverride ?? ''} placeholder={isMachine ? '0' : String(project.methodology?.pfdAllowancePct ?? 0)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, pfdPctOverride: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `pfd:${op.id}`)} /></td>
               <td>{s && s.outlierIds.length ? <button type="button" className="btn sm" data-exclude-outliers={op.id} onClick={() => excludeOutliers(s.outlierIds)}>Exclude ({s.outlierIds.length})</button> : <span className="faint small">—</span>}</td>
-              <td><button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: +(s?.meanExcess ?? 1).toFixed(1) })}>+ PDCA</button></td></tr>;
+              <td><button type="button" className="btn sm ghost" data-op-pdca={op.id} onClick={() => {
+                const red = Math.max(0.5, +(s?.meanExcess ?? 1).toFixed(1));
+                store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: red, simLink: { kind: 'op_reduction', refId: op.id, meta: `-${red}s var` } });
+              }}>+ PDCA</button></td></tr>;
           })}
         </tbody></table></div>
       </Card>
@@ -145,7 +155,7 @@ export function VariationsMudasView() {
       <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>
         {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen"><thead><tr><th>Operation</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
           {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
-            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => open(k.observationId!)}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1) })}>+ PDCA</button></div></td></tr>)}
+            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => open(k.observationId!)}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
         </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
       </Card>
     </div>

@@ -141,10 +141,19 @@ export function CapacityTaktView() {
                     <td>{statusBadge(m.status)}</td>
                     <td>
                       {m.status === 'over' ? (
-                        <button type="button" className="btn sm ghost" onClick={() => store.addPdcaAction({
-                          title: `Close capacity gap on ${m.regime.label} (${m.utilizationPct.toFixed(0)}% util.)`,
-                          source: 'capacity', reductionMode: 'sec', reductionValue: 2,
-                        })}>+ PDCA</button>
+                        <button type="button" className="btn sm ghost" data-cap-pdca={m.regime.id} onClick={() => {
+                          const bnKey = baseYam.kpis.bottleneckKey;
+                          const bnOpIds = project.operations.filter(o => o.scope === 'cyclic' && (o.defaultOperatorId === bnKey || o.defaultStationId === bnKey)).map(o => o.id);
+                          const gapSec = Math.max(1, +(baseYam.kpis.bottleneckSec - takt.taktSec).toFixed(1));
+                          store.addPdcaAction({
+                            title: `Close capacity gap on ${m.regime.label} (${m.utilizationPct.toFixed(0)}% util.)`,
+                            source: 'capacity',
+                            operationIds: bnOpIds.slice(0, 2),
+                            reductionMode: 'sec',
+                            reductionValue: gapSec,
+                            simLink: { kind: 'capacity', refId: m.regime.id, meta: `${m.regime.label} · -${gapSec}s` },
+                          });
+                        }}>+ PDCA</button>
                       ) : null}
                     </td>
                   </tr>

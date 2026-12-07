@@ -2,7 +2,7 @@
 
 > **Référentiel méthodologique complet de recherche documentaire, comparaison concurrentielle et feuille de route d'amélioration RICE-Lean en 6 lots.**
 >
-> Voir aussi : [Mémoire Technique](MEMOIRE_TECHNIQUE.md) · [Formulas & Methodology](FORMULAS_AND_LEAN_METHODOLOGY.md) · [User Guide](USER_GUIDE.md) · [Architecture & Tests](ARCHITECTURE.md) · [Gouvernance](../AGENTS.md) · [README](../README.md)
+> Voir aussi : [Méthodologie Qualité IHM & Crash-Test](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) · [Mémoire Technique](MEMOIRE_TECHNIQUE.md) · [Formulas & Methodology](FORMULAS_AND_LEAN_METHODOLOGY.md) · [User Guide](USER_GUIDE.md) · [Architecture & Tests](ARCHITECTURE.md) · [Gouvernance](../AGENTS.md) · [README](../README.md)
 
 ---
 
@@ -107,4 +107,11 @@ $$\text{Score RICE-Lean} = \frac{\text{Impact Métier (1..5)} \times \text{Fréq
 - **D1 & D2** : chronométrage vidéo + mode **Chronomètre Live autonome sans vidéo** (totalement découplé des fichiers vidéo, sessions Live multiples, ajout d'étapes à chaud), comparaison double vidéo synchronisée, floutage mosaïque irréversible côté client (1-clic + glisser-déposer + annotations numérotées + upload photo SOP), taille d'échantillon **OIT/Student** (`N_req`, marge `±%`), détection d'aberrants (**Tukey IQR + Grubbs**, exclusion unitaire ou globale), surcharges Allure/PFD par opération, unité `TMU` et calculateur **Basic MOST** (utilisé aussi comme référence de base lorsque $n = 0$).
 - **D3 & D5** : **Mixed-Model Yamazumi**, auto-équilibrage **RPW** sous contraintes PERT/monuments `🏛 Fixed` et préservation des délégations **Water Spider (`ws-*`)**, générateur de fiches **TWI SOP / SWS** avec gouvernance documentaire et studio **SMED 4 étapes Pit-Crew + EPEI** (modèle 4 étapes en 1 clic, chronométrage `⏱ Live`, application de lot EPEI).
 - **D6 & D7** : grilles normées **REBA (1..15) / RULA (1..7)** avec presets postures 1-clic, éditeur 9 facteurs et exposition pondérée sur Yamazumi, calculateur **ROI financier Kaizen** (MO + SMED + Payback CapEx) et comparateur **T0 vs T1** lié directement au plan **PDCA**.
-- **D8** : architecture toujours **100 % locale** (zéro serveur), rétrocompatible `SCHEMA_VERSION = 1`, export `.xlsx` étendu à **12 feuilles** et validée par **144 tests Vitest** sur 12 suites (dont 1 000 usines Monte Carlo) + **16 parcours E2E Chromium**.
+- **D8** : architecture toujours **100 % locale** (zéro serveur), rétrocompatible `SCHEMA_VERSION = 1`, export `.xlsx` étendu à **12 feuilles** et validée par **151 tests Vitest** sur 14 suites (dont tests métamorphiques et 1 000 usines Monte Carlo) + **10 Use Cases E2E (158 étapes)** + **Crash-Test EV-Pack 400V / 32 balayages WCAG 2.2 AA**.
+
+### Unification v1.2.0 — 3 Piliers Intégrés, Master PDCA Hub & Crash-Test IHM
+
+Au-delà des 6 lots RICE-Lean, la version **v1.2.0** verrouille l'intégration bout-en-bout sur **16 vues** réparties en **3 piliers** (`1. Mesure` [4] · `2. Analyse` [9] · `3. PDCA` [3]) :
+- **Capture & Géométrie dans `1. Mesure`** : éditeur de plan d'implantation (`Shopfloor Layout`) remonté dans la phase de mesure, capture unifiée **Time Study + SMED** sous Vidéo et Chronomètre Live, et restauration du **Gantt multi-pistes synchronisé** directement dans le mode **Live Stopwatch**.
+- **Single Source of Truth ROI dans `3. PDCA`** : **100 % des simulations et gains temps/financiers** (Mudas, Yamazumi, Ergonomie, SMED IED/OED/Pit-Crew, Spaghetti, Mini-VSM WIP `vsmEffect`, PERT et Capacité) sont portés par `evaluatePdcaPortfolio` (`src/engine/pdca.ts`) avec calcul marginal par carte et agrégation globale sans double comptage.
+- **Validation IHM & Robustesse Industrielle** : voir [`docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) (10 scénarios E2E / 158 captures, audit WCAG 2.2 AA 0 défaut sur 32 balayages Light/Dark, GOMS-KLM/Fitts, 100 ops / 1 500 obs et scénario industriel **EV-Pack Module 400V** générant **78 033 EUR/an** de ROI consolidé sur 11 PDCA).

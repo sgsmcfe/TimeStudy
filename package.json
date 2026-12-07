@@ -1,8 +1,8 @@
 {
   "name": "timestudy",
   "private": true,
-  "version": "1.1.0",
-  "description": "100% client-side Lean manufacturing suite: Video & Live Time Study, Yamazumi (Mixed-Model, RPW, Shojinka), PERT/CPM, TWI SOP/SWS, SMED & ROI, REBA/RULA, Spaghetti A*, Mini-VSM & Shift Capacity Planner.",
+  "version": "1.2.0",
+  "description": "100% client-side Lean manufacturing suite (Mesure / Analyse / PDCA — 16 views): Unified Video & Live Time Study + Live Multi-Track Gantt, Shopfloor Layout, Yamazumi (Mixed-Model, RPW, Shojinka), PERT/CPM, SMED & Master PDCA Financial ROI Hub, TWI SOP/SWS, REBA/RULA, Spaghetti A*, Mini-VSM & Shift Capacity Planner.",
   "homepage": "https://sgsmcfe.github.io/TimeStudy/",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Simon Guimas",
@@ -19,6 +19,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "node scripts/e2e-verify.mjs",
+    "test:e2e:scenarios": "node scripts/e2e-scenarios.mjs",
+    "test:crash": "node scripts/e2e-hmi-crash-test.mjs",
     "verify:all": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

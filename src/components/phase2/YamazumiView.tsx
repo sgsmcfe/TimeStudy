@@ -197,7 +197,7 @@ export function YamazumiView() {
             onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
         </ChartFrame>
         <Legend items={colorByErgo
-          ? [{ label: 'REBA 1–3 Low', color: '#10b981' }, { label: 'REBA 4–7 Med', color: '#f59e0b' }, { label: 'REBA 8–10 High', color: '#f97316' }, { label: 'REBA ≥11 Very High', color: '#ef4444' }, { label: 'Unassessed', color: '#94a3b8' }, { label: 'Takt', color: 'var(--takt)' }]
+          ? [{ label: 'REBA 1–3 Low', color: '#15803d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#475569' }, { label: 'Takt', color: 'var(--takt)' }]
           : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(244,63,94,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
       </Card>
       {future ? (
@@ -290,8 +290,16 @@ export function YamazumiView() {
                           }}>
                           {[1, 2, 3, 4].map(x => <option key={x} value={x}>×{x}</option>)}
                         </select>
-                        {n > 1 ? <button type="button" className="btn sm ghost" title="Add PDCA action for this parallel station"
-                          onClick={() => store.addPdcaAction({ title: `Duplicate station ${st.name} (×${n} parallel)`, source: 'yamazumi', reductionMode: 'sec', reductionValue: 0, note: `Balance load with ×${n} identical ${st.name} stations` })}>+ PDCA</button> : null}
+                        {n > 1 ? <button type="button" className="btn sm ghost" data-parallel-pdca={st.id} title="Add PDCA action for this parallel station"
+                          onClick={() => store.addPdcaAction({
+                            title: `Duplicate station ${st.name} (×${n} parallel)`,
+                            source: 'yamazumi',
+                            operationIds: project.operations.filter(o => o.defaultStationId === st.id).map(o => o.id),
+                            reductionMode: 'sec',
+                            reductionValue: 0,
+                            simLink: { kind: 'station_parallel', refId: st.id, meta: `×${n} ${st.code}` },
+                            note: `Balance load with ×${n} identical ${st.name} stations`,
+                          })}>+ PDCA</button> : null}
                       </span>
                     );
                   })}
@@ -351,7 +359,7 @@ export function YamazumiView() {
               if (!vList.length) return null;
               return (
                 <div id="yam-pert-violations" style={{ background: 'color-mix(in srgb, var(--muda) 10%, var(--panel))', border: '1px solid var(--muda)', borderRadius: 6, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>
-                  <b style={{ color: 'var(--muda)' }}>⛔ PERT Precedence Violation ({vList.length}):</b>{' '}
+                  <b style={{ color: 'var(--bad)' }}>⛔ PERT Precedence Violation ({vList.length}):</b>{' '}
                   {vList.map((v, i) => <span key={i}>{i > 0 ? ' · ' : ''}<b>{v.toName}</b> ({v.toBar}) cannot run before <b>{v.fromName}</b> ({v.fromBar})</span>)}{' '}
                   <button type="button" className="btn sm ghost" onClick={() => store.setView('pert')}>Open PERT →</button>
                 </div>
@@ -448,7 +456,15 @@ export function YamazumiView() {
                                 onChange={e => setOpSplit(op.id, { ...split, secondPct: Math.min(99, Math.max(1, Number(e.target.value) || 50)) })} />
                               <span className="small muted">%</span>
                               <button type="button" className="btn sm" data-split-pdca={op.id} title="Create a PDCA action for this split"
-                                onClick={() => store.addPdcaAction({ title: `Split "${op.name}" → "${split.part1Name || 'Part 1'}" + "${split.part2Name || 'Part 2'}" (${split.secondPct}% → ${barName(split.targetBar)})`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'sec', reductionValue: 0, note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}` })}>+ PDCA</button>
+                                onClick={() => store.addPdcaAction({
+                                  title: `Split "${op.name}" → "${split.part1Name || 'Part 1'}" + "${split.part2Name || 'Part 2'}" (${split.secondPct}% → ${barName(split.targetBar)})`,
+                                  source: 'yamazumi',
+                                  operationIds: [op.id],
+                                  reductionMode: 'sec',
+                                  reductionValue: 0,
+                                  simLink: { kind: 'op_split', refId: op.id, meta: `Split ${split.secondPct}% → ${barName(split.targetBar)}` },
+                                  note: `Rebalance ${split.secondPct}% to ${barName(split.targetBar)}`,
+                                })}>+ PDCA</button>
                               <button type="button" className="btn sm ghost" title="Remove split" onClick={() => setOpSplit(op.id, undefined)}>✕</button>
                             </div>
                           </div>
@@ -457,7 +473,7 @@ export function YamazumiView() {
                             <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
                               onClick={() => setOpSplit(op.id, { part1Name: `${op.name} — Part 1`, part2Name: `${op.name} — Part 2`, targetBar: otherBars[0]!.id, secondPct: 50 })}>✂ Split 2 tasks</button>
                             <button type="button" className="btn sm ghost" title="Add PDCA action for this operation"
-                              onClick={() => store.addPdcaAction({ title: `Improve "${op.name}"`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'pct', reductionValue: 30 })}>+ PDCA</button>
+                              onClick={() => store.addPdcaAction({ title: `Improve "${op.name}"`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'pct', reductionValue: 30, simLink: { kind: 'op_reduction', refId: op.id, meta: '-30% NVA' } })}>+ PDCA</button>
                           </div>
                         )}
                       </td>
@@ -481,8 +497,9 @@ export function YamazumiView() {
 
           <div style={{ height: 14 }} />
           <Card title={`PDCA Action Plan (${pdcaList.length})`} id="pdca-panel" actions={
-            <div className="row">
+            <div className="row wrap">
               <span className="small muted mono">{phaseCounts}</span>
+              <button type="button" className="btn sm" id="btn-yam-open-pdca" onClick={() => store.setView('pdca')}>Open Master PDCA &amp; ROI →</button>
               <button className="btn sm primary" id="btn-add-pdca" onClick={() => addPdcaAction()}>＋ Add PDCA Action</button>
             </div>
           }>
@@ -687,6 +704,7 @@ export function YamazumiView() {
                               operationIds: [op.id],
                               reductionMode: 'pct',
                               reductionValue: 10,
+                              simLink: { kind: 'ergo', refId: op.id, meta: curReba?.assessed ? `REBA ${curReba.finalScore} · -10%` : 'Ergonomics -10%' },
                             })}>+ PDCA Ergo</button>
                         </td>
                       </tr>

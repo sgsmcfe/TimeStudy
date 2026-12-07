@@ -179,7 +179,7 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar,
                   const pxPerSec = ((iw / W) * rect.width) / span;
                   if (pxPerSec > 0) {
                     svg.__gdrag = { id: b.id, x0: e.clientX, s0: b.start, moved: false, pxPerSec };
-                    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ }
                   }
                 }}
                 onClick={e => {

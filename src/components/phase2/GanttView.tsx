@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
@@ -11,6 +11,11 @@ export function GanttView() {
   const [group, setGroup] = useState<GanttGroup>('operator');
   const [swGroup, setSwGroup] = useState<'operator' | 'station'>('operator');
   const [selectedVideoId, setVideoId] = useState(ui.activeVideoId || project.videos[0]?.id || '');
+  useEffect(() => {
+    if (ui.activeVideoId && project.videos.some(v => v.id === ui.activeVideoId)) {
+      setVideoId(ui.activeVideoId);
+    }
+  }, [ui.activeVideoId, project.videos]);
   const videoId = project.videos.some(v => v.id === selectedVideoId) ? selectedVideoId : (ui.activeVideoId || project.videos[0]?.id || '');
   const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
@@ -63,8 +68,10 @@ export function GanttView() {
         <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
         <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : 'No wait'} />
       </div>
-      <Card title="A · Observed Gantt (real video time)" actions={<div className="row wrap">
-        <select aria-label="Video" value={videoId} onChange={e => setVideoId(e.target.value)}>{project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+      <Card title="A · Observed Gantt (Video / Live timestamp)" actions={<div className="row wrap">
+        <select id="sel-gantt-video" aria-label="Video or Live session" value={videoId} onChange={e => { setVideoId(e.target.value); store.setActive({ activeVideoId: e.target.value }); }}>
+          {project.videos.map(v => <option key={v.id} value={v.id}>{v.isLiveStopwatch ? `⏱ ${v.name}` : `🎬 ${v.name}`}</option>)}
+        </select>
         <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'combined', l: 'Operator@Station' }]} />
         <NumField label="From (s)" min={0} value={win.from} onChange={v => setWin({ ...win, from: v })} width={70} />
         <NumField label="Window (s)" min={5} value={win.len} onChange={v => setWin({ ...win, len: v })} width={70} />
@@ -78,7 +85,16 @@ export function GanttView() {
       <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap">
         <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
         <button className="btn sm" onClick={() => store.setView('pert')}>🕸 Edit PERT links</button>
-        {over > 0 ? <button className="btn sm" onClick={() => store.addPdcaAction({ title: `Balance ${over} SWCT lane(s) over takt`, source: 'gantt', reductionMode: 'sec', reductionValue: +(sw.maxSec - sw.taktSec).toFixed(1) })}>+ PDCA</button> : null}
+        {over > 0 || sw.totalWaitSec > 0 ? <button className="btn sm" onClick={() => {
+          const val = Math.max(0.5, +Math.max(sw.maxSec - sw.taktSec, sw.totalWaitSec).toFixed(1));
+          store.addPdcaAction({
+            title: over > 0 ? `Balance ${over} SWCT lane(s) over takt` : `Eliminate PERT blocking wait (${fmt(sw.totalWaitSec)})`,
+            source: 'gantt',
+            reductionMode: 'sec',
+            reductionValue: val,
+            simLink: { kind: 'op_reduction', meta: `SWCT -${val}s` },
+          });
+        }}>+ PDCA</button> : null}
       </div>}>
         <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
         <p className="small faint">Machine time &amp; masked manual ops run in parallel (dashed). PERT predecessors block downstream ops (amber ⏳ Wait) unless decoupled by a WIP buffer (📦).</p>

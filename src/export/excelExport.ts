@@ -6,7 +6,8 @@ import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
 import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
 import { computePert } from '../engine/pert';
-import { computeSmed, computeKaizenRoi } from '../engine/smed';
+import { computeSmed } from '../engine/smed';
+import { evaluatePdcaPortfolio } from '../engine/pdca';
 import { computeReba, computeRula } from '../engine/ergonomics';
 import { defaultGovernance, defaultMethodology } from '../data/defaults';
 import { round } from '../engine/timeFormat';
@@ -32,6 +33,8 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const vsm = computeVsm(project, meth.vsmDefaultPace, a, { future: sim });
   const cap = computeCapacity(project.takt, (sim ? yamFut : yamOp).kpis.bottleneckSec, { meetsPct: meth.capacityMeetsPct, nearPct: meth.capacityNearPct });
   const pert = computePert(project, a, { future: sim, respectBuffers: true });
+  const smed = computeSmed(project, a, { future: sim });
+  const portfolio = evaluatePdcaPortfolio(project, a);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opName2 = (id?: string) => (id ? opName(id) : '');
   const operator = (id?: string) => project.operators.find(o => o.id === id)?.name ?? '';
@@ -75,6 +78,10 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['Operators', project.operators.length], ['Stations', project.stations.length],
     ['Walking per piece (m)', r(spag.totalPerPiece)], ['Walking time per piece (s)', r(spag.walkSecPerPiece)],
     ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)],
+    ['SMED Downtime (s)', r(smed.internalDowntimeAfterSec)],
+    [`Total Annual Savings (${portfolio.currency})`, r(portfolio.totalAnnualSavings)],
+    [`Total CapEx (${portfolio.currency})`, r(portfolio.totalCapex)],
+    ['Payback (months)', r(portfolio.paybackMonths)],
   ];
   XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
 
@@ -130,16 +137,33 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const kz: Row[] = [];
   const pdca = project.kaizen.pdca ?? [];
   if (pdca.length) {
-    kz.push(['PDCA Action Plan'], ['Phase', 'Source', 'Title', 'Owner', 'Due date', 'Operations', 'Target Muda', 'Est. gain', 'Simulated', 'Note']);
+    kz.push(
+      ['PDCA Action Plan & Consolidated ROI'],
+      ['Phase', 'Source', 'Title', 'Owner', 'Due date', 'Operations', 'Target Muda', 'Effect', 'Cycle Saved (s/pc)', 'SMED Saved (s/chg)', 'VSM Lead Saved (s)', 'Hours/yr', `Annual Savings (${portfolio.currency})`, `CapEx (${portfolio.currency})`, 'Payback (mo)', 'Simulated', 'Note'],
+    );
     for (const act of pdca) {
+      const imp = portfolio.byAction[act.id];
       kz.push([
         act.phase, act.source ?? 'general', act.title, act.owner, act.dueDate,
         act.operationIds.map(opName).join(', '),
         act.mudaTagId ? (project.mudaTags.find(m => m.id === act.mudaTagId)?.name ?? act.mudaTagId) : '',
-        act.reductionMode === 'pct' ? `-${r(act.reductionValue)}%` : `-${r(act.reductionValue)}s`,
+        imp?.effectSummary ?? (act.reductionMode === 'pct' ? `-${r(act.reductionValue)}%` : `-${r(act.reductionValue)}s`),
+        r(imp?.cycleDeltaSecPerPc ?? 0),
+        r(imp?.smedDeltaSecPerChangeover ?? 0),
+        r(imp?.vsmLeadDeltaSec ?? 0),
+        r((imp?.annualLaborHoursSaved ?? 0) + (imp?.annualSmedHoursSaved ?? 0)),
+        r(imp?.totalAnnualSavings ?? 0),
+        r(imp?.capexCost ?? 0),
+        r(imp?.paybackMonths ?? 0),
         act.enabled, act.note,
       ]);
     }
+    kz.push([]);
+    kz.push(['Consolidated Portfolio by Source'], ['Source', 'Actions', 'Enabled', 'Cycle Saved (s/pc)', 'SMED Saved (s/chg)', 'VSM Lead Saved (s)', 'Hours/yr', `Annual Savings (${portfolio.currency})`, `CapEx (${portfolio.currency})`]);
+    for (const src of portfolio.bySource) {
+      kz.push([src.source, src.count, src.enabledCount, r(src.cycleDeltaSecPerPc), r(src.smedDeltaSecPerChangeover), r(src.vsmLeadDeltaSec), r(src.annualHoursSaved), r(src.annualSavings), r(src.capexCost)]);
+    }
+    kz.push(['CONSOLIDATED TOTAL (No double counting)', pdca.length, pdca.filter(x => x.enabled).length, r(portfolio.totalCycleSavedSecPerPc), r(portfolio.smedSavedSecPerChangeover), r(portfolio.vsmLeadSavedSec), r(portfolio.totalAnnualHoursSaved), r(portfolio.totalAnnualSavings), r(portfolio.totalCapex)]);
     kz.push([]);
   }
   kz.push(['Operation', 'Note', 'Muda', 'Lost (s)', 'Video', 'At (s)']);
@@ -197,8 +221,6 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   }
   XLSX.utils.book_append_sheet(wb, sheet(sopRows), SHEET_NAMES[10]);
 
-  const smed = computeSmed(project, a, { future: sim });
-  const roi = computeKaizenRoi(project, a);
   const smedErgo: Row[] = [
     ['SMED Workshop Summary'],
     ['Sequential Total (s)', 'IED Downtime Before (s)', 'IED Downtime After (s)', 'External OED (s)', 'Downtime Saved (s)', 'Saved (%)', 'Crews', 'Lot Before', 'Recommended EPEI Lot'],
@@ -208,9 +230,9 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['Code', 'Operation', 'Type', 'Crew #', 'Before (s)', 'After (s)', 'Start (s)', 'End (s)'],
     ...smed.tasks.map(t => [t.op.code, t.op.name, t.smedType, t.crewIndex, r(t.beforeSec), r(t.afterSec), r(t.startSec), r(t.endSec)]),
     [],
-    ['Kaizen Financial ROI & Payback'],
+    ['Kaizen Financial ROI & Payback (PDCA Consolidated)'],
     ['Currency', 'Annual Demand (pcs)', 'Labor Savings/yr', 'SMED Savings/yr', 'Total Annual Savings', 'Total CapEx', 'Net Year-1 Benefit', 'Payback (months)'],
-    [roi.currency, Math.round(roi.annualDemandPcs), r(roi.laborSavingsPerYear), r(roi.smedSavingsPerYear), r(roi.totalAnnualSavings), r(roi.totalCapex), r(roi.netFirstYearBenefit), r(roi.paybackMonths)],
+    [portfolio.currency, Math.round(portfolio.annualDemandPcs), r(portfolio.laborSavingsPerYear), r(portfolio.smedSavingsPerYear), r(portfolio.totalAnnualSavings), r(portfolio.totalCapex), r(portfolio.netFirstYearBenefit), r(portfolio.paybackMonths)],
     [],
     ['Ergonomic Risk Assessment (REBA / RULA)'],
     ['Operation', 'Assessed', 'REBA Score', 'REBA Risk', 'RULA Score', 'RULA Action', 'Note'],

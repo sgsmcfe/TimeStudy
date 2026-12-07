@@ -117,16 +117,23 @@ try {
   await page.locator('[data-sop-capture]').first().click();
   await page.screenshot({ path: path.join(SHOTS, '12-sop.png') });
 
-  // 5c. SMED Studio & Financial ROI (load 4-step template + convert 1 internal -> external + Pit-Crew Gantt)
+  // 5c. SMED Analysis (gains routed to PDCA; no local #roi-card)
   await page.click('#nav-smed');
   await page.waitForSelector('#view-smed');
   await page.click('#btn-load-smed-template');
   await page.waitForSelector('#table-smed');
+  await page.waitForSelector('#kpi-smed-pdca');
+  const smedLocalRoi = await page.locator('#view-smed #roi-card').count();
+  if (smedLocalRoi !== 0) throw new Error('SMED should not render a local #roi-card; gains live in 3. PDCA');
   await page.locator('[data-smed-toggle]').first().click();
   await page.screenshot({ path: path.join(SHOTS, '13-smed-roi.png') });
 
-  // 6. Spaghetti Layout
-  await page.click('#nav-spaghetti');
+  // 6. Shopfloor Layout (1. Mesure) -> Spaghetti Diagram (2. Analyse)
+  await page.click('#nav-layout');
+  await page.waitForSelector('#view-layout');
+  await page.waitForSelector('#layout-editor');
+  await page.click('#btn-add-obstacle');
+  await page.click('#btn-layout-open-spaghetti');
   await page.waitForSelector('#view-spaghetti');
   await page.waitForSelector('#chart-spaghetti');
   await page.getByText('Straight line').click();
@@ -146,9 +153,11 @@ try {
   if (capRows !== 5) throw new Error(`Expected 5 shift regimes, got ${capRows}`);
   await page.screenshot({ path: path.join(SHOTS, '08-capacity.png') });
 
-  // 8b. PDCA & Action Plan (create action + verify card + Diff shortcut)
+  // 8b. Master PDCA & ROI Hub (verify consolidated KPI + table + create action)
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
+  await page.waitForSelector('#kpi-pdca-roi-annual');
+  await page.waitForSelector('#table-pdca-consolidation');
   await page.click('#btn-pdca-new');
   await page.waitForSelector('[data-pdca-card]');
 
@@ -183,7 +192,7 @@ try {
   const stat = fs.statSync(dlPath);
   if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
 
-  // 9b. 3-Pillar Navigation + Standalone Live Stopwatch mode (decoupled from video)
+  // 9b. 3-Pillar Navigation + Standalone Live Stopwatch + Restored Live Multi-Track Gantt
   await page.click('#pillar-pdca');
   await page.waitForSelector('#view-pdca');
   await page.click('#btn-pdca-open-diff');
@@ -196,19 +205,22 @@ try {
   await page.click('#nav-live');
   await page.waitForSelector('#view-live');
   await page.waitForSelector('#live-stopwatch-stage');
+  await page.waitForSelector('#live-timeline-wrap #timeline');
   const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.click('#btn-live-next');
   await page.evaluate(() => window.__timestudy.media.tick(3.2));
   await page.click('#btn-live-stop');
   const obsAfterLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   if (obsAfterLive !== obsBeforeLive + 1) throw new Error(`Expected Live observation count ${obsBeforeLive + 1}, got ${obsAfterLive}`);
+  const liveBars = await page.locator('#live-timeline-wrap #timeline .tl-bar').count();
+  if (liveBars < 1) throw new Error('Expected Live Multi-Track Gantt (#live-timeline-wrap) to render at least 1 .tl-bar');
   await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
   // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('#btn-theme');
-  for (const v of ['live', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
+  for (const v of ['live', 'layout', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
     await page.click(`#nav-${v}`);
     await page.waitForSelector(`#view-${v}`);
   }
@@ -218,7 +230,7 @@ try {
   if (errors.length) {
     throw new Error(`Browser errors detected:\n${errors.join('\n')}`);
   }
-  console.log(`E2E PASSED: 16/16 flows verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
+  console.log(`E2E PASSED: 16 views verified, 0 console/page errors, xlsx=${stat.size} bytes, screenshots in ${SHOTS}`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

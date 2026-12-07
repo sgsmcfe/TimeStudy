@@ -6,25 +6,26 @@ import { sanitizeProject } from '../engine/sanitizer';
 import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, ProjectStore, defaultPrefs, makeDefaultKV, type Prefs, importProjectText } from '../storage/persistence';
 import {
-  type OpenCapture, addObservation, finishCapture, nextCyclicOp, cyclicOps, cyclicOpsForOperator, opsForOperator, sortedOps, updateObservation, deleteObservation, touch, splitObservation,
-  addOperation, addOperator, addStation, addLocation,
+  type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
+  addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
+  addOperation, updateOperation, addOperator, addStation, addLocation,
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
 export type ViewId =
-  | 'phase1' | 'live' | 'settings'
-  | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'spaghetti' | 'vsm' | 'capacity'
-  | 'pdca' | 'smed' | 'sop' | 'exports';
+  | 'phase1' | 'live' | 'layout' | 'settings'
+  | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
+  | 'pdca' | 'sop' | 'exports';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  phase1: 'Video Timing', live: 'Live Stopwatch', settings: 'Setup & Methodology',
-  overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence', yamazumi: 'Yamazumi & Balance',
-  spaghetti: 'Spaghetti Layout', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
-  pdca: 'PDCA & Action Plan', smed: 'SMED & ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
+  phase1: 'Video Timing', live: 'Live Stopwatch', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
+  overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
+  yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
+  pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
 };
 export function viewPillar(v: ViewId): PillarId {
-  if (v === 'phase1' || v === 'live' || v === 'settings') return 'mesure';
-  if (v === 'pdca' || v === 'smed' || v === 'sop' || v === 'exports') return 'pdca';
+  if (v === 'phase1' || v === 'live' || v === 'layout' || v === 'settings') return 'mesure';
+  if (v === 'pdca' || v === 'sop' || v === 'exports') return 'pdca';
   return 'analyse';
 }
 
@@ -32,7 +33,8 @@ export interface PipClip { videoId: string; startSec: number; endSec: number; ob
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; selectedObsId?: string; pip: PipClip | null;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  selectedObsId?: string; pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; jumpOpen: boolean;
@@ -68,7 +70,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: true, autoPause: false, pip: null,
+      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: true, autoPause: false, captureScope: 'all', followPlayhead: true, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: true, jumpOpen: false,
       autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0 },
@@ -211,7 +213,7 @@ export class StudyStore {
   }
   setPrefs(patch: Partial<Prefs>) { const prefs = { ...this.ui.prefs, ...patch }; this.setUi({ prefs }); void this.persistence.setPrefs(prefs).catch(() => {}); }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
-  setUiFlag(patch: Partial<Pick<UiState, 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'groupBy' | 'selectedObsId' | 'filterByOperator' | 'jumpOpen'>>) { this.setUi(patch); }
+  setUiFlag(patch: Partial<Pick<UiState, 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy' | 'selectedObsId' | 'filterByOperator' | 'jumpOpen'>>) { this.setUi(patch); }
   setActive(patch: Partial<Pick<UiState, 'activeOperatorId' | 'activeStationId' | 'activeLocationId' | 'activeVideoId'>>) {
     const switchingVideo = patch.activeVideoId !== undefined && patch.activeVideoId !== this.ui.activeVideoId;
     this.setUi(switchingVideo ? { ...patch, openCaptures: {} } : patch);
@@ -309,6 +311,22 @@ export class StudyStore {
     this.toast('Live Stopwatch started — press Enter or 1–9 to time steps');
     return id;
   }
+  /** Switch directly from SMED Analysis to Live Stopwatch or Video Timing focused on SMED capture. */
+  timeSmedStep(opId: string, mode: 'live' | 'video' = 'live') {
+    const op = this.project.operations.find(o => o.id === opId);
+    if (!op) return;
+    if (op.frequencyConfig?.manualDurationSec !== undefined) {
+      this.commit(p => updateOperation(p, opId, { frequencyConfig: { ...op.frequencyConfig!, manualDurationSec: undefined } }));
+    }
+    this.setUi({ captureScope: 'smed' });
+    if (mode === 'live') {
+      this.startLiveStopwatch();
+      if (!this.ui.openCaptures[opId]) this.toggleCapture(opId);
+    } else {
+      this.setView('phase1');
+      this.toast(`SMED Video timing ready — click lane "${op.name}" or press Enter`);
+    }
+  }
   setVideoDuration(videoId: string, d: number) {
     if (!(d > 0)) return;
     const v = this.project.videos.find(x => x.id === videoId);
@@ -343,11 +361,13 @@ export class StudyStore {
   }
   getNextOpForActiveOperator(): Operation | undefined {
     const cur = this.getActiveOperatorCapture();
-    if (cur) return nextCyclicOp(this.project, cur.operationId, this.ui.activeOperatorId)?.op;
-    const ops = cyclicOpsForOperator(this.project, this.ui.activeOperatorId);
+    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId)?.op;
+    const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, true);
+    const pool = this.ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
+    const ops = pool.length ? pool : list;
     if (!ops.length) return undefined;
     const lastObs = [...this.project.observations].reverse().find(o => o.operatorId === this.ui.activeOperatorId && o.videoId === this.ui.activeVideoId && ops.some(x => x.id === o.operationId));
-    return lastObs ? nextCyclicOp(this.project, lastObs.operationId, this.ui.activeOperatorId)?.op : ops[0];
+    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId)?.op : ops[0];
   }
   /** Enter key / Next Step button: stop current step for active operator and immediately start their next step (looping). */
   advanceOperatorStep(at?: number) {
@@ -360,7 +380,7 @@ export class StudyStore {
     const cur = this.getActiveOperatorCapture();
     if (!cur) {
       const first = this.getNextOpForActiveOperator();
-      if (!first) { this.toast('Add a cyclic operation first'); return; }
+      if (!first) { this.toast(this.ui.captureScope === 'smed' ? 'Add a SMED step first' : 'Add a cyclic operation first'); return; }
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, ts) } });
       return;
     }
@@ -393,29 +413,71 @@ export class StudyStore {
     const rest = { ...this.ui.openCaptures }; delete rest[operationId];
     const obs = finishCapture(this.project, open, at, this.ui.activeVideoId);
     if (!obs) { this.setUi({ openCaptures: rest }); this.toast('Ignored: stop time must be after start time'); return; }
-    this.commit(p => addObservation(p, obs));
-    this.setUi({ openCaptures: rest, selectedObsId: obs.id });
-    if (this.ui.autoPause) this.media.pause();
+    const recordedOp = this.project.operations.find(o => o.id === operationId);
+    const clearedManualSmed = !!(recordedOp && isSmedOp(recordedOp) && recordedOp.frequencyConfig?.manualDurationSec !== undefined);
+    const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
+    const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : this.ui.autoChain;
-    if (shouldChain) {
-      const cur = this.project.operations.find(o => o.id === operationId);
-      const next = cur?.scope === 'cyclic' ? nextCyclicOp(this.project, operationId, open.operatorId) : undefined;
-      if (next && !this.ui.openCaptures[next.op.id]) {
-        const oc = this.buildOpen(next.op, at, open.operatorId);
-        this.setUi({ openCaptures: { ...this.ui.openCaptures, [next.op.id]: oc } });
+    const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
+    const next = shouldChain && canChain ? nextCaptureOp(this.project, operationId, this.ui.captureScope, open.operatorId) : undefined;
+    const nextOpen = next && !rest[next.op.id]
+      ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, open.operatorId) }
+      : rest;
+
+    this.ui = { ...this.ui, openCaptures: nextOpen, selectedObsId: obs.id };
+    this.commit(p => {
+      let updated = addObservation(p, obs);
+      if (clearedManualSmed && recordedOp?.frequencyConfig) {
+        updated = updateOperation(updated, operationId, { frequencyConfig: { ...recordedOp.frequencyConfig, manualDurationSec: undefined } });
       }
-    }
+      return updated;
+    });
+    if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
+    if (this.ui.autoPause && !isLive) this.media.pause();
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
-  /** Visible operations list in Phase 1 (respects operator filter). */
+  /** Visible operations list in Phase 1 & Live (respects captureScope and operator filter). */
   visibleOps(): Operation[] {
-    return this.ui.filterByOperator ? opsForOperator(this.project, this.ui.activeOperatorId) : sortedOps(this.project);
+    return captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, this.ui.filterByOperator);
   }
   /** Hotkey 1-9: toggle the n-th visible operation. */
   toggleNth(n: number) { const op = this.visibleOps()[n - 1]; if (op) this.toggleCapture(op.id); }
 
-  /** Create a new cyclic operation inheriting active operator/station/location, inserted right after the active step (or at end). */
+  /** Create a new SMED changeover operation inheriting active operator/station/location with purely measured baseline. */
+  quickAddSmedOperation(name: string, opts: { startNow?: boolean; at?: number; smedType?: 'internal' | 'external' } = {}): Operation | undefined {
+    const trimmed = name.trim();
+    if (!trimmed) return undefined;
+    const cur = this.getActiveOperatorCapture();
+    let created: Operation | undefined;
+    this.commit(p => {
+      const idx = p.operations.filter(isSmedOp).length + 1;
+      const res = addOperation(p, {
+        name: trimmed,
+        code: `SMED${idx}`,
+        scope: 'off_cycle',
+        category: 'NNVA',
+        batchMode: 'periodic',
+        smedType: opts.smedType ?? 'internal',
+        smedCrewIndex: 1,
+        defaultOperatorId: this.ui.activeOperatorId || undefined,
+        defaultStationId: this.ui.activeStationId,
+        defaultLocationId: this.ui.activeLocationId,
+        frequencyConfig: { mode: 'per_changeover', piecesInterval: 200, timeIntervalSec: 1800 },
+      });
+      created = res.op;
+      return res.project;
+    });
+    if (created && opts.startNow && this.ui.activeVideoId && this.ui.activeOperatorId) {
+      const at = opts.at ?? this.media.state.time;
+      if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
+      this.setUi({ openCaptures: { ...this.ui.openCaptures, [created.id]: this.buildOpen(created, at) } });
+    }
+    return created;
+  }
+
+  /** Create a new cyclic operation (or SMED step when captureScope === 'smed') inheriting active operator/station/location. */
   quickAddOperation(name: string, opts: { startNow?: boolean; at?: number } = {}): Operation | undefined {
+    if (this.ui.captureScope === 'smed') return this.quickAddSmedOperation(name, opts);
     const trimmed = name.trim();
     if (!trimmed) return undefined;
     const cur = this.getActiveOperatorCapture();

@@ -178,6 +178,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return { id: str(b.id), name: str(b.name, 'Buffer'), afterOperationId: after && operationIds.has(after) ? after : undefined, fromStationId: from && stationIds.has(from) ? from : undefined, toStationId: to && stationIds.has(to) ? to : undefined, wipMin: min, wipAvg: avg, wipMax: max, maxCapacity: Math.max(0, num(b.maxCapacity, 0)), transferBatchSize: Math.max(1, Math.floor(num(b.transferBatchSize, 1))), locationId: loc && locIds.has(loc) ? loc : undefined, note: str(b.note) };
   }), 'buffer');
 
+  const bufferIds = new Set(buffers.map(b => b.id));
   const lraw = isObj(raw.layout) ? raw.layout : {}; const dl = defaultLayout();
   const cols = clamp(Math.floor(num(lraw.gridCols, dl.gridCols)), 1, 400); const rows = clamp(Math.floor(num(lraw.gridRows, dl.gridRows)), 1, 400);
   const blocks: LayoutBlock[] = dedupe(arr(lraw.blocks).map(b => ({ id: str(b.id), type: oneOf(b.type, ['station', 'location', 'obstacle'] as const, 'obstacle'), refId: optStr(b.refId), label: str(b.label), x: num(b.x, 0), y: num(b.y, 0), width: num(b.width, 1), height: num(b.height, 1), accessSide: oneOf(b.accessSide, ['top', 'bottom', 'left', 'right', 'center'] as const, 'bottom'), color: str(b.color, '#64748b') })), 'block')
@@ -227,11 +228,29 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const splits = cleanSplits(kr.splits);
   const pdca = dedupe(arr(kr.pdca).map(a => {
     const capexCost = typeof a.capexCost === 'number' && Number.isFinite(a.capexCost) ? Math.max(0, a.capexCost) : undefined;
+    const smedEffect = isObj(a.smedEffect) && ['externalize', 'parallelize', 'streamline'].includes(String(a.smedEffect.kind))
+      ? {
+        kind: a.smedEffect.kind as 'externalize' | 'parallelize' | 'streamline',
+        ...(typeof a.smedEffect.targetCrewIndex === 'number' && Number.isFinite(a.smedEffect.targetCrewIndex)
+          ? { targetCrewIndex: clamp(Math.floor(a.smedEffect.targetCrewIndex), 1, 8) }
+          : {}),
+      }
+      : undefined;
+    const vsmEffect = isObj(a.vsmEffect) && optStr(a.vsmEffect.bufferId) && bufferIds.has(String(a.vsmEffect.bufferId))
+      ? { bufferId: String(a.vsmEffect.bufferId), targetWipAvg: Math.max(0, num(a.vsmEffect.targetWipAvg, 1)) }
+      : undefined;
+    const simLink = isObj(a.simLink) && ['op_reduction', 'muda_pct', 'smed', 'vsm_wip', 'station_parallel', 'op_split', 'walking', 'ergo', 'capacity'].includes(String(a.simLink.kind))
+      ? {
+        kind: a.simLink.kind as NonNullable<import('../types/domain').PdcaAction['simLink']>['kind'],
+        ...(optStr(a.simLink.refId) ? { refId: String(a.simLink.refId) } : {}),
+        ...(optStr(a.simLink.meta) ? { meta: String(a.simLink.meta) } : {}),
+      }
+      : undefined;
     return {
       id: str(a.id),
       title: str(a.title, 'Kaizen action'),
       phase: oneOf(a.phase, ['P', 'D', 'C', 'A'] as const, 'P'),
-      source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'pert', 'spaghetti', 'vsm', 'capacity', 'smed', 'ergo', 'sop', 'general'] as const, 'general'),
+      source: oneOf(a.source, ['muda', 'yamazumi', 'gantt', 'pert', 'spaghetti', 'vsm', 'capacity', 'smed', 'ergo', 'sop', 'layout', 'general'] as const, 'general'),
       owner: str(a.owner),
       dueDate: str(a.dueDate),
       operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
@@ -241,6 +260,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       enabled: a.enabled !== false,
       note: str(a.note),
       ...(capexCost !== undefined ? { capexCost } : {}),
+      ...(smedEffect ? { smedEffect } : {}),
+      ...(vsmEffect ? { vsmEffect } : {}),
+      ...(simLink ? { simLink } : {}),
     };
   }), 'pdca');
   const scenarios = dedupe(arr(kr.scenarios).map((s, idx) => {

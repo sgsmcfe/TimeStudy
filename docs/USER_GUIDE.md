@@ -1,6 +1,6 @@
 # TimeStudy — User Guide
 
-This guide walks you through conducting a complete Lean time study (`v1.1.0`)—from shop-floor videos or live Gemba stopwatch timing to statistical validation, Mixed-Model Yamazumi balancing, TWI SOP/SWS generation, SMED & ROI modeling, REBA/RULA ergonomics, A\* Spaghetti diagrams, Mini-VSM, and multi-shift capacity planning.
+This guide walks you through conducting a complete Lean time study (`v1.2.0`)—from shop-floor layout mapping and video or live Gemba stopwatch timing (**including SMED changeover capture**) to statistical validation, Mixed-Model Yamazumi balancing, SMED Pit-Crew & EPEI analysis, REBA/RULA ergonomics, A\* Spaghetti diagrams, Mini-VSM, multi-shift capacity planning, consolidated PDCA ROI tracking, and TWI SOP/SWS generation.
 
 ---
 
@@ -20,28 +20,31 @@ To keep `.timestudy.json` files small and instant, video binaries are **never em
 
 ---
 
-## 2. Pillar 1 · Mesure — Video & Standalone Live Stopwatch Capture
+## 2. Pillar 1 · Mesure — Capture (Time Study & SMED), Layout & Methodology (4 Views)
 
-TimeStudy clearly separates shop-floor measurement from analytics and action planning via the top **3-Pillar Bar** (`1. Mesure` · `2. Analyse` · `3. PDCA`):
+TimeStudy strictly separates shop-floor measurement from analytics and improvement execution via the top **3-Pillar Bar** (`1. Mesure` · `2. Analyse` · `3. PDCA`):
 
-### Switching Between Video Mode and Live Stopwatch Mode
+### Unified Time Study & SMED Capture in Video & Live Modes
 - **Video Timing (`1. Mesure → Video Timing`)**:
-  - Switch between **Top / Bottom** (resizable split), **Left / Right**, and **Cinema** (full-width video + slide-over Inspector drawer).
+  - Switch between **Top / Bottom** (resizable split), **Left / Right**, and **Cinema** (full-width video + slide-over inspector drawer).
+  - Switch the **Focus** selector (`All` · `⏱ Time Study` · `⚡ SMED`) in `#capture-scope-switch` to time cyclic/periodic work or **SMED changeover tasks** directly from video without switching modules. Add SMED steps directly from **Operations** (`#btn-add-smed-step`).
   - Click **⇄ Compare video** to synchronize a secondary `Before` / `After` local video in Play/Pause and timeline Seek.
-  - Click **⏱ Live Mode** in the top toolbar (`#btn-switch-live`) or **⏱ Live** / **⏱ Open Live Stopwatch (No Video)** in the player bar to switch immediately to standalone Live mode.
-- **Standalone Live Stopwatch Mode (`1. Mesure → Live Stopwatch`)**:
-  - **Zero dependency on videos**: Works even on a brand-new blank project (`0` uploaded videos). TimeStudy creates dedicated `isLiveStopwatch` sessions automatically without cluttering your Video selector (`#sel-video`).
-  - Manage multiple live runs via **＋ New Session**, reset the stopwatch clock via **↺ Reset Clock** (keeping saved laps), add new steps inline (`#live-new-op-input`), tap tactile operation cards (`1–9` or `Enter` to chain / `S` to stop), watch live Student-t `N / N_req` progress badges update after every lap, and tag Mudas or Kaizen notes directly in the **Lap Feed**.
-  - Click **🎬 Video Mode** anytime to return cleanly to Video Timing.
-
-### Setting Up Your Line & Operations (`1. Mesure → Setup & Methodology` & Inspector)
-- **Line Setup** tab (Inspector): Configure **Operators** (`line` / `support`), **Stations** in process order (including **Shared Baton Zones** with ≥2 eligible operators), **Locations** (`rack`, `tool_board`, `buffer`, `qc`, `scrap`, `supermarket`, `printer`, `other`), and custom **Muda Tags** beyond the 8 built-in TIMWOODS.
-- **Operations** tab & **Operation Editor**:
-  - **Scope & Batch**: Define `Cyclic` vs `Off-Cycle` (`every X pieces`, `per time interval`, `per changeover`) and `One-piece` / `Batch` (`raw / batchSize`). Use **Import off-cycle CSV** for quick bulk creation.
-  - **Per-Operation Allowances**: Override **Performance Rating %** and **PFD Allowance %** for physically demanding tasks (always excluded on `MACHINE`).
-  - **Basic MOST Predetermined Time**: Enter a sequence formula (e.g. `A1 B0 G1 A1 B0 P3 A0`) to calculate exact **TMU** and seconds; when an operation has `N = 0` timed cycles, its Basic MOST time automatically supplies the baseline `LRT = Mean = Median = Min`.
-  - **Monument & Precedence**: Flag fixed equipment (`Fixed Station / Monument`) so auto-balancing keeps it anchored, and set **PERT Predecessors**.
-  - **REBA / RULA Ergonomics**: Score neck, trunk, legs, force, upper/lower arm, wrist, coupling, and activity directly inside the operation editor or quickly in Yamazumi.
+  - Click **⏱ Live Mode** (`#btn-switch-live`) anytime to move seamlessly to standalone Live timing.
+- **Standalone Live Stopwatch (`1. Mesure → Live Stopwatch`)**:
+  - **Zero dependency on videos**: Runs cleanly on an empty project (`0` uploaded videos) via dedicated `isLiveStopwatch` sessions, completely independent of `#sel-video`.
+  - Switch **Focus** (`All` · `⏱ Time Study` · `⚡ SMED`) to time standard cycles or SMED changeover steps on the Gemba, add steps inline (`#live-new-op-input`), tap tactile `≥44 px` operation cards (`1–9`, `Enter` Auto-Chain, `S` stop), monitor live `N / N_req` badges, and tag Mudas or Kaizen notes directly in the **Lap Feed**.
+  - **Restored Live Multi-Track Gantt (`#live-timeline-wrap`)**: Inspect recorded laps live on the synchronized bottom Multi-Track Gantt grouped by Operation, Operator, or Station, toggle **Follow Playhead**, adjust timeline zoom, or click any `.tl-bar` to open the **Inspector**.
+- **Shopfloor Layout (`1. Mesure → Shopfloor Layout`)**:
+  - Create and adjust your physical plant geometry inside **1. Mesure** before routing trips in Analyse: set grid dimensions (`25 cm` / `1 ft`), place stations, rack/kitting/buffer/QC/scrap locations, add walking obstacles, define access sides (`top / bottom / left / right / center`), attach an optional background floorplan image, or auto-place unmapped blocks (`⚡ Place all missing`), then jump straight via **🍝 Open Spaghetti Diagram →**.
+- **Setup & Methodology (`1. Mesure → Setup & Methodology`)**:
+  - Apply 3 one-click industrial presets (*Toyota LRT*, *Classic BTE/ILO*, *High-Volume/Strict*), select reference basis (`LRT / Mean / Median / Min`), Performance Rating & PFD allowances, ILO/Student confidence (`90/95/99%`) & target error (`±%`), CV warning threshold, walking speed, time unit (`s`, `cmin`, `TMU`, `mm:ss`), and Kaizen financial costing rates.
+  - **Line Setup** tab (Inspector): Configure **Operators** (`line` / `support`), **Stations** in process order (including **Shared Baton Zones** with ≥2 eligible operators), **Locations** (`rack`, `tool_board`, `buffer`, `qc`, `scrap`, `supermarket`, `printer`, `other`), and custom **Muda Tags** beyond the 8 built-in TIMWOODS.
+  - **Operations** tab & **Operation Editor**:
+    - **Scope & Batch**: Define `Cyclic` vs `Off-Cycle` (`every X pieces`, `per time interval`, `per changeover`) and `One-piece` / `Batch` (`raw / batchSize`). Use **Import off-cycle CSV** for quick bulk creation.
+    - **Per-Operation Allowances**: Override **Performance Rating %** and **PFD Allowance %** for physically demanding tasks (always excluded on `MACHINE`).
+    - **Basic MOST Predetermined Time**: Enter a sequence formula (e.g. `A1 B0 G1 A1 B0 P3 A0`) to calculate exact **TMU** and seconds; when an operation has `N = 0` timed cycles, its Basic MOST time automatically supplies the baseline `LRT = Mean = Median = Min`.
+    - **Monument & Precedence**: Flag fixed equipment (`Fixed Station / Monument`) so auto-balancing keeps it anchored, and set **PERT Predecessors**.
+    - **REBA / RULA Ergonomics**: Score neck, trunk, legs, force, upper/lower arm, wrist, coupling, and activity directly inside the operation editor or quickly in Yamazumi.
 
 ### Capturing & Refining Takes
 1. Select the active **Operator**, **Station** (`Auto` uses the operation default), and **Location**.
@@ -53,37 +56,38 @@ TimeStudy clearly separates shop-floor measurement from analytics and action pla
 
 ---
 
-## 3. Pillar 2 · Analyse — Lean Engineering Diagnostics
+## 3. Pillar 2 · Analyse — Lean Engineering Diagnostics & Sim → PDCA Triggers (9 Views)
 
-- **Executive Overview**: 2×2 executive summary displaying **Measured vs Simulation**, Takt, Bottleneck, Line Balance Efficiency (LBE), Theoretical Headcount, Lost Time vs LRT, **Simulated Annual Kaizen ROI** (when savings > 0), Yamazumi, Muda Pareto, Shift Capacity, and top Kaizen recommendations.
+Every diagnostic view lets you inspect measured reality and spawn linked simulation scenarios directly into **`3. PDCA`**:
+- **Executive Overview**: 2×2 management summary (**Measured vs Simulation**) displaying Takt, Bottleneck, Line Balance Efficiency (LBE), Theoretical Headcount, Lost Time vs LRT, **Consolidated Annual PDCA ROI**, Yamazumi, Muda Pareto, Shift Capacity, and Top Kaizen actions.
 - **Variations & Mudas**:
   - Inspect **LRT**, Mean, Median, Min, Max, Std Dev, **CV%**, and **ILO / Student Sample Adequacy** (`N_req` and achieved precision `±%`), plus `MOST` / `REBA` badges and inline `Rating %` / `PFD %` quick-edits in `#table-opstats`.
   - Exclude anomalous takes per operation or via **Exclude all outliers** (**Tukey 1.5×IQR + Grubbs α=0.05**).
-  - Inspect the **Muda Pareto** and **Unexplained Spikes**; click **▶ Watch & tag** to open **Picture-in-Picture (PiP)** (replaying video clips or showing Live Stopwatch session metadata with `"Open in Live"` navigation).
+  - Inspect the **Muda Pareto** and **Unexplained Spikes**; click **▶ Watch & tag** to open **Picture-in-Picture (PiP)** (replaying video clips or showing Live Stopwatch session metadata with `"Open in Live"` navigation), simulate Muda `%` reductions, and push actions via `+ PDCA`.
 - **Gantt & SWCT**:
   - **A · Observed Gantt**: Real timeline grouped by Operator, Station, or Operator@Station (click any bar to open PiP replay).
   - **B · Standard Cycle (SWCT)**: Sequential cycle built in PERT topological order with dashed **masked machine time**, amber `⏳ Wait` blocking bars, `[📦 Buffer]` decoupling badges, amortized off-cycle load, and the red **Takt** line.
-- **PERT & Precedence Network**: Interactive DAG showing critical path (`Slack ≤ 0.0001 s`), Shared Baton Zones (`⇄`), cycle prevention, and **Logical (1-piece)** vs **Buffered (lift WIP block)** toggle.
-- **Yamazumi & Kaizen Simulation**:
-  - Toggle **By Operator** / **By Station**, 4 metrics (`LRT`, `LRT + Variation`, `Mean`, `Max`), off-cycle load, and machine time.
+- **PERT & Precedence Network**: Interactive DAG showing critical path (`Slack ≤ 0.0001 s`), Shared Baton Zones (`⇄`), cycle prevention, **Logical (1-piece)** vs **Buffered (lift WIP block)** toggle, and `+ PDCA` critical-path trigger.
+- **Yamazumi & Line Balance**:
+  - Toggle **By Operator** / **By Station**, 4 metrics (`LRT`, `LRT + Variation`, `Mean`, `Max`), off-cycle toggle, Off-Station support column.
   - **Mixed-Model Product Variants (`#variants-panel`)**: Add product variants with mix % and per-operation multipliers (`0` = absent, `1.4` = +40%) plus **Weighted Mix / Peak / Individual Variant** view and min–max whiskers.
   - **REBA Ergonomic Overlay & Quick Posture Scoring (`#table-ergo-ops`)**: Enable **🦴 REBA Ergonomics** to color Yamazumi bars by REBA score, apply 1-click posture presets (*Neutral*, *Light reach*, *Heavy bend*, *Critical lift*), fine-tune all **9 REBA joint factors**, or create `+ PDCA Ergo` actions.
-  - Switch to **Kaizen Future State**: drag segments, toggle `🏛 Fixed` monument pins per operation, click **⚖ Auto-balance (RPW + PERT)** (respecting monuments, PERT order, and preserving existing **Water Spider `ws-*`** delegations), click **🕷 Add Water Spider**, split tasks, parallelize stations (`×2..×4`), or generate **1 → N Shojinka Staffing Scenarios**.
-- **Spaghetti Diagram, Mini-VSM & Capacity**: Edit stations/locations/obstacles on a `25 cm` / `1 ft` grid, compare **octile A\*** vs **Straight line** walking distance, model WIP buffers & Little's Law PCE, and extrapolate net shift/weekly/annual capacity across **1×8 to 5×8** regimes.
+  - Switch to **Kaizen Future State**: drag segments, toggle `🏛 Fixed` monument pins per operation, click **⚖ Auto-balance (RPW + PERT)** (respecting monuments, PERT order, and preserving existing **Water Spider `ws-*`** delegations), click **🕷 Add Water Spider**, split tasks (`+ PDCA`), parallelize stations (`×2..×4` + `+ PDCA`), or generate **1 → N Shojinka Staffing Scenarios**.
+- **SMED Analysis (`#view-smed`)**: Analyze measured Video/Live changeover tasks alongside estimates (**`Measured (n=…)` vs `Estimate`**), load the **⚡ 4-Step Template**, apply **Internal (IED) → External (OED)**, assign parallel **Crew 1..4** Pit-Crew lanes, simulate streamlining `−%`, or click **Apply EPEI**. Every action automatically links into **`3. PDCA`**, where 100% of time & financial gains are consolidated (**View All Gains & ROI in 3. PDCA →**).
+- **Spaghetti Diagram (`#view-spaghetti`)**: Read-only flow map driven directly by `1. Mesure → Shopfloor Layout` (with **🗺 Edit Layout in 1. Mesure →**). Compare **octile A\*** vs **Straight line**, **Aggregated** vs **Classic spaghetti**, frequency-weighted off-cycle trips, realistic walking seconds (`distance / walkingSpeedMps`), and push corridor reductions via `+ PDCA`.
+- **Mini-VSM & WIP (`#view-vsm`)**: Automatic process boxes, WIP buffers with overflow alerts, Little's Law lead time, PCE%, What-Ifs (`-50% WIP` / `One-Piece Flow`), and buffer WIP-reduction actions linked directly to `3. PDCA` (`vsmEffect`).
+- **Takt & Capacity**: Direct or demand-calculated Takt, net shift time & OEE, per-shift Yamazumi scenario modulation across **1×8 to 5×8**, and 1-click capacity-gap `+ PDCA` triggers.
 
 ---
 
-## 4. Pillar 3 · PDCA, Standardization, SMED & Exports
+## 4. Pillar 3 · PDCA — Master ROI Portfolio Hub, Standard Work & Exports (3 Views)
 
-- **PDCA & Action Plan**: Track `Plan / Do / Check / Act` improvements with owner, due date, Muda/operation links, time reduction (`s` or `%`), and CapEx cost, and click **Compare T0 vs T1 / Realization →** to inspect simulated or measured impact directly.
-- **SMED & Kaizen Financial ROI**:
-  - Start immediately with **⚡ 4-Step Template**, **＋ Add Changeover Task**, or convert existing `off_cycle` operations in 1 click.
-  - Edit step names, Kaizen notes, manual baseline duration (`s`), lot size (`pcs`), or click **⏱ Live** to time any changeover step directly in **Live Stopwatch** mode.
-  - Toggle **Internal (IED)** vs **External (OED)**, assign parallel **Crew 1..4** teams, simulate streamlining `−%`, click **Apply EPEI** to push the reduced batch size back to operations, and quantify **Annual Kaizen ROI** and **CapEx Payback (months)**.
+- **PDCA & Kaizen ROI Hub (`#view-pdca`)**: **Single consolidated master ledger** connecting all improvement cards across `Mudas`, `Yamazumi`, `PERT`, `SMED`, `Spaghetti`, `Mini-VSM`, `Ergonomics`, `Capacity`, and `General`.
+  - Toggle **Sim ☑** on any action to evaluate live what-if combinations, click **↗ Open module** to jump back to its source view, edit `Plan / Do / Check / Act`, owner, due date, target savings (`s` or `%`), and CapEx cost, inspect per-card marginal ROI, source-module rollups, and holistic total Annual Savings + CapEx Payback (months) with zero double counting, or click **Compare T0 vs T1 / Realization →**.
 - **Standard Work & SOP (TWI / SWS)**:
   - Capture an operation snapshot straight from `#view-sop` (offscreen video frame seek, live mounted stage, or automated shop-floor station diagram) or **📁 Upload photo**.
   - Protect operator privacy with 1-click **🕶 Blur zone** or interactive **▦ Drag Blur** rectangle (`14×14 px` irreversible mosaic), place numbered **📍 Callout** pins on key inspection spots, manage **Document Control** (`Draft / Reviewed / Approved`), link `+ PDCA`, or switch to the printable **🗺 Standardized Work Sheet (SWS)**.
-- **Exports & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect KPI deltas & per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)**, backup `.timestudy.json`, export 2× PNG charts, or print A3 landscape PDF (`🖥 Presentation (A3)`).
+- **Exports & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect **8 KPI deltas** (including **SMED downtime / setup**) and per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)**, backup `.timestudy.json`, export 2× PNG charts, or print A3 landscape PDF (`🖥 Presentation (A3)`).
 
 ---
 

@@ -85,6 +85,9 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
   const opMudaSet = new Set<string>(op.defaultMudaTagIds);
   opStat?.obs.forEach(o => o.mudaTagIds.forEach(m => opMudaSet.add(m)));
 
+  const rawOffSec = isOff ? (analysis.offCycle[op.id]?.rawSec ?? 0) : 0;
+  const occScale = isOff && rawOffSec > EPS ? beforeBase / rawOffSec : 1;
+
   for (const act of k.pdca ?? []) {
     if (!act.enabled) continue;
     const direct = act.operationIds.includes(op.id);
@@ -92,8 +95,12 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
     if (!direct && !byTag) continue;
     const v = Number.isFinite(act.reductionValue) && act.reductionValue > 0 ? act.reductionValue : 0;
     const refSec = isVa ? nvaSec : beforeBase;
-    if (act.reductionMode === 'sec') pdcaGainSec += direct ? v : Math.min(refSec, v);
-    else pdcaGainSec += refSec * (clamp(v, 0, 100) / 100);
+    if (act.reductionMode === 'sec') {
+      const vEff = isOff ? v * occScale : v;
+      pdcaGainSec += direct ? vEff : Math.min(refSec, vEff);
+    } else {
+      pdcaGainSec += refSec * (clamp(v, 0, 100) / 100);
+    }
   }
 
   // 2. Global Muda-tag % reductions from Variations & Mudas simulation

@@ -4,6 +4,11 @@ import { safe, clamp } from '../engine/timeFormat';
 
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
 
+export type CaptureScope = 'all' | 'time_study' | 'smed';
+
+export const isSmedOp = (o: Operation): boolean =>
+  o.scope === 'off_cycle' && (o.frequencyConfig?.mode === 'per_changeover' || o.smedType !== undefined);
+
 export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 
 export const cyclicOps = (p: Project) => p.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
@@ -25,6 +30,19 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
   return mine.length ? mine : all;
 }
 
+/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator filter. */
+export function captureOps(p: Project, scope: CaptureScope, operatorId?: string, filterByOp = false): Operation[] {
+  const base = filterByOp ? opsForOperator(p, operatorId) : sortedOps(p);
+  if (scope === 'smed') {
+    const allSmed = sortedOps(p).filter(isSmedOp);
+    if (!filterByOp || !operatorId) return allSmed;
+    const mine = allSmed.filter(o => o.defaultOperatorId === operatorId);
+    return mine.length ? mine : allSmed;
+  }
+  if (scope === 'time_study') return base.filter(o => !isSmedOp(o));
+  return base;
+}
+
 export function nextCyclicOp(p: Project, opId: string, operatorId?: string): { op: Operation; wrapped: boolean } | undefined {
   const ops = cyclicOpsForOperator(p, operatorId);
   if (ops.length === 0) return undefined;
@@ -32,6 +50,31 @@ export function nextCyclicOp(p: Project, opId: string, operatorId?: string): { o
   if (i < 0) return { op: ops[0]!, wrapped: false };
   const j = (i + 1) % ops.length;
   return { op: ops[j]!, wrapped: j === 0 };
+}
+
+/** Unified next-step resolver for Auto-Chain across both Time Study (cyclic) and SMED changeover steps. */
+export function nextCaptureOp(
+  p: Project,
+  opId: string | undefined,
+  scope: CaptureScope,
+  operatorId?: string,
+): { op: Operation; wrapped: boolean } | undefined {
+  const cur = opId ? p.operations.find(o => o.id === opId) : undefined;
+  const smedList = captureOps(p, 'smed', operatorId, true);
+  if (scope === 'smed' || (scope === 'all' && cur && isSmedOp(cur))) {
+    if (!smedList.length) return undefined;
+    if (!opId) return { op: smedList[0]!, wrapped: false };
+    const i = smedList.findIndex(o => o.id === opId);
+    if (i < 0) return { op: smedList[0]!, wrapped: false };
+    const j = (i + 1) % smedList.length;
+    return { op: smedList[j]!, wrapped: j === 0 };
+  }
+  const cyc = opId ? nextCyclicOp(p, opId, operatorId) : undefined;
+  if (cyc) return cyc;
+  const cycAll = cyclicOpsForOperator(p, operatorId);
+  if (cycAll.length) return { op: cycAll[0]!, wrapped: false };
+  if (scope === 'all' && smedList.length) return { op: smedList[0]!, wrapped: false };
+  return undefined;
 }
 
 /** Build an observation from an open capture + stop time. Returns undefined for a zero/negative-length capture. */

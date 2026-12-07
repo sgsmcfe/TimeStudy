@@ -27,13 +27,16 @@ Vérifier et mettre à jour la cohérence exacte entre le code réel et :
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) : guide utilisateur fidèle aux libellés et comportements actuels de l'interface.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) : arborescence réelle de `src/`, persistance et couches de vérification.
 - [`docs/BENCHMARK_ET_ROADMAP.md`](docs/BENCHMARK_ET_ROADMAP.md) : état des lots et positionnement marché.
+- [`docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) : méthodologie scientifique IHM (WCAG 2.2 AA, Fitts, GOMS-KLM), scénarios E2E et résultats du Crash-Test industriel EV-Pack 400V.
 
 > **Exigence de véracité** : chaque formule, seuil, valeur par défaut, nom de fichier, nombre de feuilles Excel ou d'onglets, et compteur de tests cité dans la documentation doit être vérifié contre le code source et les résultats d'exécution réels.
 
 ### B. Validation Multi-Couches
 ```bash
-npm run verify:all   # typecheck + Vitest (unitaires, Monte Carlo, composants) + vite build
-npm run test:e2e     # Chromium headless E2E sur le build dist/ (obligatoire si UI/export touché)
+npm run verify:all          # typecheck + Vitest (14 suites / 151 tests unitaires, métamorphiques, Monte Carlo, UI) + vite build
+npm run test:e2e            # Chromium headless smoke E2E sur les 16 vues et l'export Excel 12 feuilles
+npm run test:e2e:scenarios  # Simulation intégrale 10 Use Cases / 158 étapes / 158 captures écran
+npm run test:crash          # Crash-Test industriel EV-Pack 400V, 32 balayages WCAG 2.2 AA, GOMS-KLM, XSS/Fuzz, Stress 1500 obs & Chaos Monkey
 ```
 
 ### C. Synchronisation Intégrale sur GitHub

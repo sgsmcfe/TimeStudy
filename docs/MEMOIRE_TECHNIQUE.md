@@ -22,7 +22,7 @@
 11. [Mini-VSM, Encours (WIP) & Loi de Little](#11-mini-vsm-encours-wip--loi-de-little)
 12. [Takt Time, TRS/OEE & Capacitaire Modulable par Shift](#12-takt-time-trsoee--capacitaire-modulable-par-shift)
 13. [Taille d'Échantillon ILO/Student, Outliers & Basic MOST](#13-taille-déchantillon-ilostudent-outliers--basic-most)
-14. [Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & ROI Financier](#14-atelier-smed-4-étapes-pit-crew-lot-epei--roi-financier)
+14. [Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & Hub Master PDCA](#14-atelier-smed-4-étapes-pit-crew-lot-epei--hub-master-pdca)
 15. [Yamazumi Mixed-Model & Auto-Équilibrage Sous Contraintes (RPW + PERT)](#15-yamazumi-mixed-model--auto-équilibrage-sous-contraintes-rpw--pert)
 16. [Ergonomie REBA / RULA & Exposition Pondérée](#16-ergonomie-reba--rula--exposition-pondérée)
 17. [Standard Work (SOP/SWS), Floutage Privacy & Comparateur T0/T1](#17-standard-work-sopsws-floutage-privacy--comparateur-t0t1)
@@ -36,26 +36,29 @@
 **TimeStudy** est un atelier d'ingénierie industrielle (Génie Industriel / Lean Manufacturing) **100 % côté client** fonctionnant directement dans un navigateur moderne (Chrome / Edge) sans serveur backend ni transfert réseau des vidéos ou données d'usine.
 
 ### 1.1 Principes d'architecture
-- **Source de vérité unique** : les **15 vues** de l'atelier — organisées en **3 piliers Lean** (**1. Mesure** : *Video Timing*, *Live Stopwatch* autonome sans vidéo, *Setup & Methodology* ; **2. Analyse** : *Executive Overview*, *Variations & Mudas*, *Gantt & SWCT*, *PERT*, *Yamazumi*, *Spaghetti*, *Mini-VSM*, *Takt & Capacité* ; **3. PDCA** : *PDCA & Action Plan*, *SMED & ROI*, *Standard Work SOP/SWS*, *Exports & Study Diff*) plus le classeur Excel 12 feuilles — dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
-- **Séparation stricte Mesuré vs Simulation** : un basculeur global (`📏 Measured` / `🧪 Simulation`) et un bandeau persistant garantissent que les paramètres Kaizen (`project.kaizen`) n'altèrent jamais les observations chronométrées de base (`project.observations`).
+- **Source de vérité unique** : les **16 vues** de l'atelier — organisées en **3 piliers Lean** (**1. Mesure · Gemba** [4] : *Video Timing*, *Live Stopwatch* autonome avec Gantt multi-pistes, *Shopfloor Layout*, *Setup & Methodology* ; **2. Analyse · Diagnostic** [9] : *Executive Overview*, *Variations & Mudas*, *Gantt & SWCT*, *PERT*, *Yamazumi*, *SMED Analysis*, *Spaghetti Diagram*, *Mini-VSM*, *Takt & Capacité* ; **3. PDCA · Standard & ROI** [3] : *PDCA & Kaizen ROI Hub*, *Standard Work SOP/SWS*, *Exports & Study Diff*) plus le classeur Excel 12 feuilles — dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
+- **Séparation stricte Mesuré vs Simulation** : en *2. Analyse* et *3. PDCA*, un basculeur global (`📏 Measured` / `🧪 Simulation`) et un bandeau persistant garantissent que les scénarios simulés (`project.kaizen`) n'altèrent jamais les observations chronométrées et la géométrie de base (`project.observations`, `project.layout`).
 - **Moteurs de calcul purs** : chaque moteur (`src/engine/*.ts`) est une fonction pure TypeScript sans dépendance DOM/React, intégralement testable en isolation.
 
 ```mermaid
 flowchart LR
-  P1["1. Mesure · Vidéo / Chronomètre Live autonome / Setup & Matrice"] --> Store["StudyStore (Project + Undo/Redo)"]
-  Store --> San["sanitizer.ts (Intégrité & Réparation)"]
+  P1["1. Mesure · Vidéo / Chrono Live + Gantt / Layout / Setup"] --> Store["StudyStore (Project + Undo/Redo 200)"]
+  Store --> San["sanitizer.ts (Intégrité & Réparation JSON)"]
   Store --> Stat["statistics.ts (LRT, N_req, IQR/Grubbs, Allure/PFD, MOST)"]
   Stat --> Yam["yamazumi.ts (Mixed-Model, RPW, Kaizen, Shojinka)"]
   Stat --> Pert["pert.ts (DAG, ES/EF/LS/LF, Chemin Critique, Buffers)"]
-  Stat --> Smed["smed.ts (IED/OED, Pit-Crew, EPEI, ROI CapEx)"]
+  Stat --> Smed["smed.ts (IED/OED, Pit-Crew, EPEI)"]
   Store --> Ergo["ergonomics.ts (REBA, RULA, Exposition Yamazumi)"]
   Yam --> Gantt["gantt.ts (SWCT + Blocage PERT + Masqué)"]
   Pert --> Gantt
-  Yam --> Vsm["vsm.ts (Mini-VSM + Loi de Little)"]
+  Yam --> Vsm["vsm.ts (Mini-VSM + Loi de Little + vsmEffect)"]
   Yam --> Cap["capacity.ts (Takt, 1×8..5×8, Modulation/Shift)"]
-  Stat --> Spag["spaghetti.ts (Grille + A* + Temps de marche)"]
-  Yam --> Xls["excelExport.ts (Classeur 12 feuilles .xlsx)"]
-  Store --> Diff["studyDiff.ts (Comparateur T0/T1 & SOP/Privacy)"]
+  Stat --> Spag["spaghetti.ts (Grille Layout + A* + Temps de marche)"]
+  Yam --> Pdca["pdca.ts (Hub Master ROI Consolidé & Marginal)"]
+  Smed --> Pdca
+  Vsm --> Pdca
+  Pdca --> Xls["excelExport.ts (Classeur 12 feuilles .xlsx)"]
+  Store --> Diff["studyDiff.ts (Comparateur T0/T1 8 KPIs & SOP/Privacy)"]
 ```
 
 ---
@@ -266,11 +269,11 @@ Implémentation : `src/engine/spaghetti.ts`.
 
 Implémentation : `src/engine/vsm.ts`.
 - **Boîtes processus** : regroupement séquentiel des opérations cycliques par couple `(station, opérateur)`, coupé à chaque emplacement de buffer WIP.
-- **Loi de Little** : pour chaque buffer de stock moyen $\text{WIP}_{\text{avg}}$ et une cadence $P \in \{\text{Takt},\ \text{Bottleneck}\}$ :
-  $$T_{\text{attente}} = \text{WIP}_{\text{avg}} \times P$$
+- **Loi de Little & simulation PDCA (`vsmEffect`)** : pour chaque buffer de stock moyen effectif $\text{WIP}_{\text{eff}}$ (égal au baseline $\text{WIP}_{\text{avg}}$ borné par $[\text{WIP}_{\min}, \text{WIP}_{\max}]$, ou minoré via $\min(\text{WIP}_{\text{avg}}, \text{targetWipAvg})$ lorsqu'une carte PDCA active porte un `vsmEffect`) et une cadence $P \in \{\text{Takt},\ \text{Bottleneck}\}$ :
+  $$T_{\text{attente}} = \text{WIP}_{\text{eff}} \times P$$
 - **Lead Time & Process Cycle Efficiency (PCE)** :
   $$\text{Lead Time} = \sum T_{\text{process}} + \sum T_{\text{attente}}, \qquad \text{PCE}\% = \min\!\left(100,\ \frac{\sum T_{\text{VA}}}{\text{Lead Time}} \times 100\right)$$
-- **Scénarios What-If automatiques** : réduction de 50 % du WIP et flux pièce-à-pièce (*One-Piece Flow*, $\text{WIP} \le 1$).
+- **Scénarios What-If automatiques & + PDCA WIP** : réduction de 50 % du WIP, flux pièce-à-pièce (*One-Piece Flow*, $\text{WIP} \le 1$), et génération directe d'actions de réduction de tampon liées à `3. PDCA`.
 
 ---
 
@@ -326,26 +329,25 @@ Le statut `sampleSufficient` est vrai si $n \ge N_{\text{req}}$. L'indice $t_{\a
 
 ---
 
-## 14. Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & ROI Financier
+## 14. Atelier SMED 4 Étapes, Pit-Crew, Lot EPEI & Hub Master PDCA
 
-Implémentation : `src/engine/smed.ts` et `src/components/phase2/SmedView.tsx`.
+Implémentation : `src/engine/smed.ts`, `src/engine/pdca.ts`, `src/components/phase2/SmedView.tsx` (*2. Analyse*) et `src/components/phase2/PdcaView.tsx` (*3. PDCA*).
 
 ### 14.1 Séparation Interne (IED) / Externe (OED) & Ordonnancement Pit-Crew
-Sur les opérations de changement de série (`scope === 'off_cycle'` avec mode `'per_changeover'` ou `smedType` renseigné) :
+Sur les opérations de changement de série (`scope === 'off_cycle'` avec mode `'per_changeover'` ou `smedType` renseigné) — mesurées directement sous **Vidéo** ou **Chronomètre Live** (badge `Measured (n=…)`) ou estimées manuellement :
 1. **État séquentiel initial** : somme des tâches exécutées séquentiellement par 1 régleur machine arrêtée, $T_{\text{seq}} = \sum_i d_i^{\text{avant}}$.
-2. **Séparation IED / OED** :
-   - Les tâches **externes (`OED`)** sont réalisées machine en marche ($T_{\text{ext}} = \sum_{i \in \text{OED}} d_i^{\text{après}}$) et **sortent du temps d'arrêt**.
-   - Les tâches **internes (`IED`)** restent critiques sur l'arrêt machine.
+2. **Séparation IED / OED via cartes PDCA (`smedEffect`)** : la classification baseline (`op.smedType`, `op.smedCrewIndex`) reste intacte ; en Simulation, chaque action PDCA active portant `smedEffect` (`'externalize' | 'parallelize' | 'streamline'`) bascule la tâche en **Externe (`OED`)** hors arrêt ($T_{\text{ext}} = \sum_{i \in \text{OED}} d_i^{\text{après}}$) ou l'affecte aux voies **Internes (`IED`)** multi-équipes.
 3. **Parallélisation Multi-Opérateurs (Pit-Crew $1 \dots K$)** : chaque tâche interne assignée à l'équipe `crewIndex` s'empile séquentiellement dans la voie de son équipe :
-   $$T_{\text{IED}}^{\text{avant}} = \max_{k \in \{1 \dots K\}} \sum_{i \in \text{IED}_k} d_i^{\text{avant}}, \qquad T_{\text{IED}}^{\text{après}} = \max_{k \in \{1 \dots K\}} \sum_{i \in \text{IED}_k} d_i^{\text{après}}, \qquad \Delta T_{\text{SMED}} = \max\!\left(0,\; T_{\text{seq}} - T_{\text{IED}}^{\text{après}}\right)$$
+   $$T_{\text{IED}}^{\text{avant}} = \max_{k \in \{1 \dots K\}} \sum_{i \in \text{IED}_k^{\text{base}}} d_i^{\text{avant}}, \qquad T_{\text{IED}}^{\text{après}} = \max_{k \in \{1 \dots K\}} \sum_{i \in \text{IED}_k^{\text{futur}}} d_i^{\text{après}}, \qquad \Delta T_{\text{SMED}} = \max\!\left(0,\; T_{\text{seq}} - T_{\text{IED}}^{\text{après}}\right)$$
 4. **Réduction de taille de lot (EPEI)** : à partir de la taille de lot initiale $Q_{\text{avant}}$ (`max(piecesInterval)`, défaut `100`), le lot recommandé évolue proportionnellement à l'arrêt machine restant :
    $$Q_{\text{après}} = \max\!\left(1,\; \text{round}\!\left(Q_{\text{avant}} \times \frac{T_{\text{IED}}^{\text{après}}}{T_{\text{seq}}}\right)\right)$$
 
-### 14.2 Calcul du ROI Financier Kaizen & Payback CapEx
-Avec un coût horaire main-d'œuvre $C_{\text{MO}}$, un coût horaire d'arrêt machine $C_{\text{arrêt}}$, $F_{\text{SMED}}$ changements/semaine et $W$ semaines ouvrées/an :
-$$\text{Économies MO/an} = \frac{(M_{\text{actuel}} - M_{\text{futur}}) \times D_{\text{annuelle}}}{3600} \times C_{\text{MO}}$$
-$$\text{Économies SMED/an} = \frac{\Delta T_{\text{SMED}} \times F_{\text{SMED}} \times W}{3600} \times C_{\text{arrêt}}$$
-$$\text{Bénéfice net An 1} = \text{Économies}_{\text{totales}} - \sum \text{CapEx}_{\text{PDCA actifs}}, \qquad \text{Payback (mois)} = \frac{\text{CapEx}}{\text{Économies}_{\text{totales}}} \times 12$$
+### 14.2 Consolidation Centrale PDCA & Payback CapEx (`evaluatePdcaPortfolio` & `evaluatePdcaAction`)
+Pour garantir **zéro double comptage** entre améliorations simultanées sur plusieurs modules (`muda`, `yamazumi`, `pert`, `smed`, `spaghetti`, `vsm`, `ergo`, `capacity`, `general`), le moteur `pdca.ts` évalue :
+- **Impact marginal par carte (`evaluatePdcaAction`)** : différence exacte entre l'état du portefeuille *avec* l'action $a$ activée et *sans* l'action $a$ ($\Delta C_a$, $\Delta \text{BN}_a$, $\Delta \text{SMED}_a$, $\Delta \text{Lead}_a$, $\Delta \text{WIP}_a$, ROI annuel marginal et Payback individuel).
+- **Portefeuille global consolidé (`evaluatePdcaPortfolio`)** : avec un coût horaire main-d'œuvre $C_{\text{MO}}$, un coût horaire d'arrêt machine $C_{\text{arrêt}}$, $F_{\text{SMED}}$ changements/semaine et $W$ semaines ouvrées/an :
+  $$\text{Économies MO/an} = \frac{\max(0, M_{\text{avant}} - M_{\text{après}}) \times D_{\text{annuelle}}}{3600} \times C_{\text{MO}}, \qquad \text{Économies SMED/an} = \frac{\Delta T_{\text{SMED}} \times F_{\text{SMED}} \times W}{3600} \times C_{\text{arrêt}}$$
+  $$\text{Économies}_{\text{totales}} = \text{Économies MO/an} + \text{Économies SMED/an}, \qquad \text{Bénéfice net An 1} = \text{Économies}_{\text{totales}} - \sum \text{CapEx}_{\text{PDCA actifs}}, \qquad \text{Payback (mois)} = \frac{\text{CapEx}}{\text{Économies}_{\text{totales}}} \times 12$$
 
 ---
 
@@ -380,7 +382,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 - **Fiches SOP TWI & Standardized Work Sheet (`StandardWorkSopView.tsx`, `videoSnapshot.ts`)** : capture opération-dépendante côté client (`captureOperationSnapshot` : seek vidéo hors-écran si un fichier vidéo est lié, scène active ou diagramme atelier généré sur canvas ; plus `readImageFileSnapshot` par upload photo, max `720 px`, encodage `WebP` 0,78 / repli `PNG`), pastilles d'annotation numérotées (`SopAnnotation`), édition des points clés (*How / Why / Safety / Quality / Tools*), gouvernance documentaire (`Draft` / `Reviewed` / `Approved`, version, auteur, relecteur, date d'effet) et vue plancher SWS combinant le circuit Spaghetti aux symboles de contrôle.
 - **Floutage irréversible côté client (`privacyBlur.ts`)** : mosaïque par blocs $14 \times 14\ \text{px}$ (zone standard 1-clic ou rectangle interactif tracé à la souris sur la photo SOP) appliquée directement dans le canvas avant sérialisation — les pixels d'origine sont détruits localement avant toute sauvegarde JSON.
-- **Comparateur T0 vs T1 (`studyDiff.ts`, `ExportsReportView.tsx`)** : compare deux études `.timestudy.json` (appariement par ID puis nom normalisé) ou État Mesuré vs Simulation active (avec accès direct `#btn-pdca-open-diff` depuis l'onglet PDCA), et calcule $\Delta$, $\Delta\%$ et **taux de réalisation Kaizen (%)** par opération et par KPI.
+- **Comparateur T0 vs T1 (`studyDiff.ts`, `ExportsReportView.tsx`)** : compare deux études `.timestudy.json` (appariement par ID puis nom normalisé) ou État Mesuré vs Simulation active (avec accès direct `#btn-pdca-open-diff` depuis l'onglet PDCA) sur **8 KPIs** (dont le temps d'arrêt SMED / changement de série), et calcule $\Delta$, $\Delta\%$ et **taux de réalisation Kaizen (%)** par opération et par KPI.
 
 ---
 
@@ -402,19 +404,20 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 ## 19. Protocole de Validation, Simulations & Métriques de Fiabilité
 
-L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie multi-niveaux (voir aussi [`AGENTS.md`](../AGENTS.md) et [`ARCHITECTURE.md`](ARCHITECTURE.md)) :
+L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 12 suites, 144 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 151 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).
-   - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, ROI financier & Payback CapEx (`smed_roi.test.ts`).
-   - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 (`ergonomics_diff.test.ts`).
-   - Spaghetti A\*, Mini-VSM & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
-   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (Chronomètre Live sans vidéo, 3 piliers `Mesure / Analyse / PDCA`, SOP, SMED, REBA) (`export_storage.test.ts`, `matrixImport.test.ts`, `workflows.test.tsx`).
-2. **Simulations Monte Carlo & Stress Tests (`robustness.test.ts`, `audit_simulations.test.ts`)** :
-   - **1 000 usines aléatoires (`robustness.test.ts`)** + simulations d'audit multi-moteurs (`audit_simulations.test.ts`) testant **tous les moteurs** (y compris SMED, ROI, REBA/RULA et RPW) : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
+   - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).
+   - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 à 8 KPIs (`ergonomics_diff.test.ts`).
+   - Spaghetti A\*, Mini-VSM (`vsmEffect` PDCA) & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
+   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, SOP, REBA) (`export_storage.test.ts`, `matrixImport.test.ts`).
+2. **Tests Métamorphiques (`metamorphic.test.ts`), Monte Carlo & Stress (`robustness.test.ts`, `audit_simulations.test.ts`)** :
+   - Relations métamorphiques (`MR1`–`MR5`) + **1 000 usines aléatoires (`robustness.test.ts`)** testant **tous les moteurs** : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
    - **Torture test JSON corrompu** : boucles PERT `A ↔ B`, valeurs négatives/`NaN`/`Infinity`, références fantômes.
-   - **Benchmark haute charge** : > 500 observations (et jusqu'à 1 000 observations en simulation audit) exécutées sans dérive ni erreur numérique.
-3. **Tests E2E & Audit graphique en navigateur réel (`scripts/e2e-verify.mjs`)** :
-   - **16 parcours complets** sous Chromium headless couvrant les **3 piliers (`Mesure / Analyse / PDCA`) et les 15 vues** (capture vidéo, Chronomètre Live autonome sans dépendance vidéo, Pareto, Gantt/SWCT, PERT, Yamazumi Mixed-Model + RPW + REBA presets, SOP/SWS capture, SMED/ROI modèle 4 étapes, Spaghetti A\*, VSM, Capacité, PDCA, Comparateur T0/T1 et Export Excel 12 feuilles) : 0 erreur console/page/réseau.
+3. **Validation Navigateur Réel E2E, 10 Use Cases & Crash-Test Industriel IHM (`e2e-verify.mjs`, `e2e-scenarios.mjs`, `e2e-hmi-crash-test.mjs`)** :
+   - **Smoke E2E 16 vues** (`npm run test:e2e`) : 0 erreur console/page et export `.xlsx` 12 feuilles vérifié.
+   - **Simulation Intégrale 10 Use Cases / 158 étapes / 158 captures** (`npm run test:e2e:scenarios`) : WebM réel, Live Stopwatch autonome (0 vidéo) + Live Gantt, Layout → Spaghetti A\*, SMED Vidéo+Live → Hub Master `3. PDCA`, Mixed-Model/RPW, PERT/VSM, REBA/SOP Privacy Blur, Capacité, Diff & persistance IndexedDB (`0` requête réseau externe).
+   - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 1 074 ms`) et Chaos Monkey `80` actions.

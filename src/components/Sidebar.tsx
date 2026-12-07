@@ -3,13 +3,13 @@ import { VIEW_LABELS, type ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
 
 const ICONS: Record<ViewId, string> = {
-  phase1: '🎬', live: '⏱', settings: '⚙️',
-  overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', spaghetti: '🍝', vsm: '🔁', capacity: '⏳',
-  pdca: '✅', smed: '⚡', sop: '📋', exports: '📤',
+  phase1: '🎬', live: '⏱', layout: '🗺', settings: '⚙️',
+  overview: '📊', variations: '📉', gantt: '📅', pert: '🕸', yamazumi: '🧱', smed: '⚡', spaghetti: '🍝', vsm: '🔁', capacity: '⏳',
+  pdca: '✅', sop: '📋', exports: '📤',
 };
-const MESURE: ViewId[] = ['phase1', 'live', 'settings'];
-const ANALYSE: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'spaghetti', 'vsm', 'capacity'];
-const PDCA: ViewId[] = ['pdca', 'smed', 'sop', 'exports'];
+const MESURE: ViewId[] = ['phase1', 'live', 'layout', 'settings'];
+const ANALYSE: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity'];
+const PDCA: ViewId[] = ['pdca', 'sop', 'exports'];
 
 export function Sidebar() {
   const { project, ui, store } = useStudy();

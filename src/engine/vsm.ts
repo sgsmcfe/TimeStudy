@@ -6,7 +6,7 @@ import { safe } from './timeFormat';
 
 export type VsmPace = 'takt' | 'bottleneck';
 export interface VsmBox { id: string; stationId?: string; operatorId?: string; opIds: string[]; va: number; nnva: number; muda: number; machine: number; total: number; parallel?: number; }
-export interface VsmBuffer { buffer: WipBuffer; afterBoxIndex: number; wip: number; waitSec: number; overflow: boolean; }
+export interface VsmBuffer { buffer: WipBuffer; afterBoxIndex: number; baselineWip: number; wip: number; waitSec: number; overflow: boolean; }
 export interface VsmResult {
   boxes: VsmBox[]; buffers: VsmBuffer[]; unplaced: WipBuffer[]; paceSec: number;
   totalWip: number; processSec: number; vaSec: number; waitSec: number; leadSec: number; pcePct: number;
@@ -36,6 +36,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
   }
   const bottleneck = Math.max(0, ...boxes.map(b => b.total));
   const paceSec = pace === 'takt' ? computeTakt(project.takt).taktSec : bottleneck;
+  const enabledVsmPdca = future ? (project.kaizen.pdca ?? []).filter(a => a.enabled && a.vsmEffect) : [];
   const placed: VsmBuffer[] = []; const unplaced: WipBuffer[] = [];
   for (const b of project.buffers) {
     let idx = b.afterOperationId ? opBox.get(b.afterOperationId) : undefined;
@@ -44,7 +45,23 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     }
     if (idx === undefined || idx >= boxes.length) { unplaced.push(b); continue; }
     const n = norm(b);
-    placed.push({ buffer: b, afterBoxIndex: idx, wip: n.avg, waitSec: n.avg * paceSec, overflow: b.maxCapacity > 0 && n.max > b.maxCapacity });
+    let effWip = n.avg;
+    let simActiveOnBuf = false;
+    for (const act of enabledVsmPdca) {
+      if (act.vsmEffect?.bufferId === b.id) {
+        simActiveOnBuf = true;
+        effWip = Math.min(effWip, Math.max(0, safe(act.vsmEffect.targetWipAvg, effWip)));
+      }
+    }
+    const overflowCheckVal = simActiveOnBuf ? effWip : n.max;
+    placed.push({
+      buffer: b,
+      afterBoxIndex: idx,
+      baselineWip: n.avg,
+      wip: effWip,
+      waitSec: effWip * paceSec,
+      overflow: b.maxCapacity > 0 && overflowCheckVal > b.maxCapacity,
+    });
   }
   placed.sort((a, b) => a.afterBoxIndex - b.afterBoxIndex);
   const processSec = boxes.reduce((s, b) => s + b.total, 0); const vaSec = boxes.reduce((s, b) => s + b.va, 0);

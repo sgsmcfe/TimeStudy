@@ -3,6 +3,7 @@ import { analyze, referenceBaseSec } from './statistics';
 import { computeOpKaizen, computeYamazumi } from './yamazumi';
 import { computeSpaghetti } from './spaghetti';
 import { computeVsm } from './vsm';
+import { computeSmed } from './smed';
 
 export interface KpiDelta {
   label: string;
@@ -52,6 +53,8 @@ export function compareStudies(base: Project, target: Project): StudyDiffResult 
   const sp1 = computeSpaghetti(target, { route: 'astar', includeOffCycle: true }, a1);
   const v0 = computeVsm(base, base.methodology?.vsmDefaultPace ?? 'takt', a0, { future: false });
   const v1 = computeVsm(target, target.methodology?.vsmDefaultPace ?? 'takt', a1, { future: target.kaizen.active });
+  const sm0 = computeSmed(base, a0, { future: false });
+  const sm1 = computeSmed(target, a1, { future: target.kaizen.active });
 
   const mkKpi = (label: string, unit: string, baseVal: number, targetVal: number, lowerIsBetter: boolean): KpiDelta => {
     const delta = targetVal - baseVal;
@@ -68,6 +71,7 @@ export function compareStudies(base: Project, target: Project): StudyDiffResult 
     mkKpi('Walking per piece', 'm', sp0.totalPerPiece, sp1.totalPerPiece, true),
     mkKpi('Lead time', 's', v0.leadSec, v1.leadSec, true),
     mkKpi('Process Cycle Efficiency', '%', v0.pcePct, v1.pcePct, false),
+    mkKpi('SMED downtime / setup', 's', sm0.internalDowntimeBeforeSec, sm1.internalDowntimeAfterSec, true),
   ];
 
   const targetById = new Map(target.operations.map(o => [o.id, o]));

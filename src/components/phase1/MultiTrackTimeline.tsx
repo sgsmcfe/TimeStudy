@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { opsForOperator, sortedOps } from '../../state/actions';
+import { captureOps, isSmedOp } from '../../state/actions';
 import { CAT_COLOR, Check, Seg } from '../common';
 import { timecode } from '../../engine/timeFormat';
 import type { Observation } from '../../types/domain';
@@ -35,6 +35,7 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
+  const isLive = ui.view === 'live';
   return (
     <div className="ctx-bar" id="context-bar">
       <div className="row wrap" role="group" aria-label="Active operator">
@@ -66,13 +67,13 @@ export function ContextBar() {
       </div>
       <span className="spacer" />
       <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
-      <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
+      {!isLive ? <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" /> : null}
       {open ? <span className="row small" id="rec-indicator"><span className="rec-dot" />{open} recording <button className="btn sm" onClick={() => store.cancelCaptures()} title="Cancel open captures (Esc)">Cancel</button></span> : null}
     </div>
   );
 }
 
-export function MultiTrackTimeline() {
+export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectObs?: (obsId: string) => void; id?: string } = {}) {
   const { project, ui, store } = useStudy();
   const m = useMedia();
   const [zoom, setZoom] = useState(8); // px per second
@@ -84,7 +85,22 @@ export function MultiTrackTimeline() {
   const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
-  const visibleOps = useMemo(() => (ui.filterByOperator ? opsForOperator(project, ui.activeOperatorId) : sortedOps(project)), [project, ui.filterByOperator, ui.activeOperatorId]);
+  const visibleOps = useMemo(
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+  );
+
+  useEffect(() => {
+    if (!ui.followPlayhead || (!m.playing && !video?.isLiveStopwatch)) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const px = m.time * zoom + LABEL_W;
+    const viewW = el.clientWidth;
+    if (viewW <= 0) return;
+    if (px > el.scrollLeft + viewW * 0.8 || px < el.scrollLeft + LABEL_W) {
+      el.scrollLeft = Math.max(0, px - viewW * 0.55);
+    }
+  }, [m.time, m.playing, ui.followPlayhead, video?.isLiveStopwatch, zoom]);
 
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
@@ -111,9 +127,11 @@ export function MultiTrackTimeline() {
     else { const nd = Math.max(-d.s0, dt); store.editObs(d.id, { startSec: d.s0 + nd, endSec: d.e0 + nd }); }
   };
   const startDrag = (e: RPE, o: Observation, edge: 'start' | 'end' | 'move') => {
-    e.stopPropagation(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    e.stopPropagation();
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ }
     drag.current = { id: o.id, edge, x0: e.clientX, s0: o.startSec, e0: o.endSec };
     store.setUiFlag({ selectedObsId: o.id });
+    onSelectObs?.(o.id);
   };
   const seekAt = (clientX: number, el: HTMLElement) => { const r = el.getBoundingClientRect(); store.media.seek((clientX - r.left) / zoom); };
 
@@ -130,7 +148,7 @@ export function MultiTrackTimeline() {
         <Seg label="Group timeline by" value={ui.groupBy} onChange={v => store.setUiFlag({ groupBy: v })} options={[{ v: 'operation', l: 'By Operation' }, { v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         {addingOp ? (
           <div className="row" style={{ gap: 4 }}>
-            <input type="text" autoFocus id="quick-op-input" placeholder="New operation name…" value={newOpName} style={{ width: 160, padding: '3px 7px' }}
+            <input type="text" autoFocus id="quick-op-input" placeholder={ui.captureScope === 'smed' ? 'New SMED step…' : 'New operation name…'} value={newOpName} style={{ width: 160, padding: '3px 7px' }}
               onChange={e => setNewOpName(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(e.shiftKey); }
@@ -138,17 +156,20 @@ export function MultiTrackTimeline() {
               }} />
             <button type="button" className="btn sm" id="btn-quick-op-add" onClick={() => submitQuickOp(false)}>Add</button>
             <button type="button" className="btn sm primary" id="btn-quick-op-start" title="Add and immediately start timing at playhead (Shift+Enter)" onClick={() => submitQuickOp(true)}>▶ Add &amp; Start</button>
-            <button type="button" className="btn sm ghost" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
+            <button type="button" className="btn sm ghost" aria-label="Cancel adding operation" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
           </div>
         ) : (
-          <button type="button" className="btn sm" id="btn-quick-add-op" title="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>＋ Op</button>
+          <button type="button" className="btn sm" id="btn-quick-add-op" title="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>
+            {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
+          </button>
         )}
         <span className="small muted">Zoom</span>
         <input type="range" min={2} max={60} value={zoom} aria-label="Timeline zoom" onChange={e => setZoom(Number(e.target.value))} />
+        <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
         <span className="spacer" />
-        <span className="small faint">Click an operation label (or press Enter / 1–9) · drag bar edges to adjust</span>
+        <span className="small faint">Click lane (or Enter / 1–9) · drag bars to adjust</span>
       </div>
-      <div className="p1-tl" ref={scrollRef} id="timeline" onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+      <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         <div style={{ width: width + LABEL_W, position: 'relative' }}>
           <div style={{ display: 'flex', height: 22, position: 'sticky', top: 0, zIndex: 4, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
             <div className="tl-label" style={{ width: LABEL_W, flex: 'none', background: 'var(--panel-2)' }}><b className="small">{ui.groupBy === 'operation' ? 'Operation' : ui.groupBy === 'operator' ? 'Operator' : 'Station'}</b></div>
@@ -163,6 +184,7 @@ export function MultiTrackTimeline() {
             const h = l.rows * ROW_H + LANE_PAD * 2;
             const recording = l.opId ? !!ui.openCaptures[l.opId] : false;
             const op = l.opId ? opById.get(l.opId) : undefined;
+            const isSmed = op ? isSmedOp(op) : false;
             return (
               <div key={l.key} style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)' }}>
                 <div className={`tl-label ${recording ? 'rec' : ''}`} style={{ width: LABEL_W, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
@@ -171,7 +193,7 @@ export function MultiTrackTimeline() {
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: l.color }} />}
                   {l.opId && (sortedIndex.get(l.opId) ?? 99) <= 9 ? <span className="badge mono">{sortedIndex.get(l.opId)}</span> : null}
                   <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.label}</span>
-                  {op?.scope === 'off_cycle' ? <span className="badge" title="Off-cycle operation">OFF</span> : null}
+                  {isSmed ? <span className="badge nnva" title="SMED changeover step">SMED</span> : op?.scope === 'off_cycle' ? <span className="badge" title="Off-cycle operation">OFF</span> : null}
                   <span className="faint small">{l.obs.length}</span>
                 </div>
                 <div style={{ position: 'relative', width }} onClick={e => { if (e.target === e.currentTarget) seekAt(e.clientX, e.currentTarget); }}>

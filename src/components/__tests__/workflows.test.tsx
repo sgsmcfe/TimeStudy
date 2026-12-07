@@ -272,12 +272,13 @@ describe('Phase 1 capture & workspace workflows', () => {
 });
 
 describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
-  it('navigates all 11 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
+  it('navigates all 16 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'spaghetti', 'vsm', 'capacity', 'pdca', 'settings', 'exports'] as const;
+    const views = ['phase1', 'live', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
-      expect(container.querySelector(`#view-${v}`)).not.toBeNull();
+      const expectedSel = v === 'phase1' ? '#phase1' : `#view-${v}`;
+      expect(container.querySelector(expectedSel)).not.toBeNull();
     }
 
     // PERT auto-chain test
@@ -297,7 +298,8 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.project.methodology?.referenceBasis).toBe('lrt');
     expect(store.state.project.methodology?.pfdAllowancePct).toBe(0);
 
-    // Global Measured vs Simulation mode banner
+    // Global Measured vs Simulation mode banner (on Analyse/PDCA view)
+    fireEvent.click(container.querySelector('#nav-overview')!);
     fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     expect(store.state.project.kaizen.active).toBe(true);
     expect(container.querySelector('#sim-banner')).not.toBeNull();
@@ -386,17 +388,18 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.project.kaizen.scenarios?.find(s => s.id === 'sc-2op')?.taktSeconds).toBe(35);
   });
 
-  it('edits Spaghetti layout, Mini-VSM buffers, and Capacity demand', () => {
+  it('edits Shopfloor Layout from Mesure (linked from Spaghetti), Mini-VSM buffers, and Capacity demand', () => {
     const { store, container } = mountApp();
 
-    // Spaghetti
+    // Spaghetti -> Edit Layout jumps to #view-layout in 1. Mesure
     fireEvent.click(container.querySelector('#nav-spaghetti')!);
     const blocks0 = store.state.project.layout.blocks.length;
     fireEvent.click(container.querySelector('#btn-edit-layout')!);
+    expect(container.querySelector('#view-layout')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-add-obstacle')!);
     expect(store.state.project.layout.blocks.length).toBe(blocks0 + 1);
 
-    // Mini-VSM
+    // Mini-VSM + WIP PDCA link
     fireEvent.click(container.querySelector('#nav-vsm')!);
     const bufs0 = store.state.project.buffers.length;
     fireEvent.click(container.querySelector('#btn-add-buffer')!);
@@ -424,16 +427,18 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.project.operations.length).toBeGreaterThan(10);
   });
 
-  it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch, SOP/SWS, SMED/ROI, RPW+REBA+Variants, and Study Diff', () => {
+  it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch + Live Gantt, SOP/SWS, SMED -> PDCA, RPW+REBA+Variants, and Study Diff', () => {
     const { store, container } = mountApp();
 
     // TMU time unit switch in sidebar
     fireEvent.click(container.querySelector('#unit-tmu')!);
     expect(store.state.project.timeUnit).toBe('tmu');
 
-    // Live Stopwatch Gemba mode in Phase 1
+    // Live Stopwatch Gemba mode with restored MultiTrackTimeline Gantt
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
+    expect(container.querySelector('#live-timeline-wrap')).not.toBeNull();
+    expect(container.querySelector('#timeline')).not.toBeNull();
     expect(store.state.project.videos.some(v => v.isLiveStopwatch)).toBe(true);
 
     // SOP & SWS view + Governance update
@@ -444,9 +449,10 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(screen.getByRole('button', { name: /Standardized Work Sheet/ }));
     expect(container.querySelector('#sws-sheet')).not.toBeNull();
 
-    // SMED & Financial ROI view + Add Changeover Task
+    // SMED Analysis (in 2. Analyse) + Add Changeover Task
     fireEvent.click(container.querySelector('#nav-smed')!);
     expect(container.querySelector('#view-smed')).not.toBeNull();
+    expect(container.querySelector('#roi-card')).toBeNull(); // ROI centralized in 3. PDCA!
     const ops0 = store.state.project.operations.length;
     fireEvent.click(container.querySelector('#btn-add-smed-task')!);
     expect(store.state.project.operations.length).toBe(ops0 + 1);
@@ -469,7 +475,7 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
   });
 
-  it('runs standalone Live Stopwatch with zero videos and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
+  it('runs standalone Live Stopwatch with zero videos (incl. Live Gantt & SMED steps) and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
     const { store, container } = mountApp();
     await act(async () => { await store.newProject('Blank Gemba Cell'); });
     expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
@@ -477,6 +483,7 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(container.querySelector('#pillar-mesure')!);
     fireEvent.click(container.querySelector('#nav-live')!);
     expect(container.querySelector('#view-live')).not.toBeNull();
+    expect(container.querySelector('#live-timeline-wrap')).not.toBeNull();
 
     const opInput = container.querySelector('#live-new-op-input') as HTMLInputElement;
     fireEvent.change(opInput, { target: { value: 'Live Torque Step' } });
@@ -495,26 +502,33 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
 
     fireEvent.click(container.querySelector('#pillar-pdca')!);
     expect(container.querySelector('#view-pdca')).not.toBeNull();
+    expect(container.querySelector('#roi-card')).not.toBeNull();
 
     fireEvent.click(container.querySelector('#btn-pdca-open-diff')!);
     expect(container.querySelector('#view-exports')).not.toBeNull();
   });
 
-  it('loads SMED template & applies EPEI lot, scores REBA via 1-click presets, and captures SOP operation snapshot', async () => {
+  it('drives SMED gains & ROI through Master 3. PDCA hub, applies EPEI lot, scores REBA presets, and captures SOP snapshot', async () => {
     const { store, container } = mountApp();
 
-    // SMED 4-step template + EPEI lot application
+    // SMED 4-step template + Externalize -> creates PDCA action inside 3. PDCA + EPEI lot
     fireEvent.click(container.querySelector('#nav-smed')!);
     expect(container.querySelector('#view-smed')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-load-smed-template')!);
     expect(container.querySelectorAll('#table-smed tbody tr').length).toBe(4);
     fireEvent.click(container.querySelectorAll('[data-smed-toggle]')[1]!);
+    expect((store.state.project.kaizen.pdca ?? []).some(a => a.source === 'smed' && a.smedEffect?.kind === 'externalize')).toBe(true);
     const epeiBtn = container.querySelector('#btn-apply-epei');
     expect(epeiBtn).not.toBeNull();
     fireEvent.click(epeiBtn!);
     const smedTasks = store.state.project.operations.filter(o => o.frequencyConfig?.mode === 'per_changeover');
     expect(smedTasks.length).toBe(4);
     expect(smedTasks[0]!.frequencyConfig!.piecesInterval).toBeLessThan(200);
+
+    // Open 3. PDCA Hub & verify SMED gain & ROI consolidated
+    fireEvent.click(container.querySelector('#btn-smed-open-pdca')!);
+    expect(container.querySelector('#view-pdca')).not.toBeNull();
+    expect(container.querySelector('#table-pdca-consolidation')?.textContent).toContain('SMED');
 
     // Yamazumi interactive REBA presets
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
