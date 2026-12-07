@@ -15,7 +15,7 @@ Ce document formalise l'architecture de vérification multicouche et les critèr
 | **ISO 9241-110:2020** (Principes de dialogue) | Adéquation à la tâche, auto-descriptivité, contrôlabilité, conformité aux attentes, tolérance aux erreurs | Architecture en **3 piliers séquentiels** (`1. Mesure · Gemba`, `2. Analyse · Diagnostic`, `3. PDCA · Standard & ROI`) ; séparation stricte **Measured Baseline** vs **Kaizen Simulation Mode** (bandeau persistant `KAIZEN SIMULATION MODE`) |
 | **Critères de Bastien & Scapin (1993, INRIA)** | Guidage, charge de travail, contrôle explicite, adaptabilité, gestion des erreurs, homogénéité | Saisie terrain à 1 clic (`Enter` Auto-Chain, pavé tactile Live ≥ 44 px, raccourcis `1`–`9`, `S`, `O`, `/` Quick Jump) ; conservation systématique du focus et des unités (`s`, `cmin`, `TMU`, `mm:ss`) |
 | **10 Heuristiques de Nielsen & 8 Règles d'Or de Shneiderman** | Visibilité de l'état, prévention des erreurs, réversibilité aisée | Pile **Undo/Redo à 200 états** (`Ctrl+Z` / `Ctrl+Y`), barre de statut d'autosauvegarde IndexedDB + File System Access, boîtes de garde sur actions destructives, `ErrorBoundary` React par vue |
-| **ISO/IEC 25010:2023** (Qualité produit) | Adéquation fonctionnelle, efficacité de performance, accessibilité, fiabilité, sécurité | Architecture **100 % client-side**, zéro dépendance serveur, latence maximale mesurée **1 074 ms** sur usine de stress `100 opérations / 1 500 observations` |
+| **ISO/IEC 25010:2023** (Qualité produit) | Adéquation fonctionnelle, efficacité de performance, accessibilité, fiabilité, sécurité | Architecture **100 % client-side**, zéro dépendance serveur, latence maximale mesurée **736 ms** sur usine de stress `100 opérations / 1 500 observations` |
 
 ### 1.2 Accessibilité WCAG 2.2 Niveau AA & Modèles Quantitatifs d'Interaction
 
@@ -55,16 +55,16 @@ Résultats exécutés dans Chromium Headless (`1440×900`) — `0` erreur consol
 
 | Code | Scénario industriel simulé | Étapes | Durée (ms) | Vérifications clés |
 |---|---|---:|---:|---|
-| **UC01** | Full Video Time Study (WebM synthétique réel, Auto-Chain, Muda, Undo/Redo, Persistance) | 16 | 7 726 | Upload WebM, 3 layouts Phase 1, `Enter` Auto-Chain, tag Muda 0,1s, split/liaison segment, PiP Gantt, export `.timestudy.json`, reload IndexedDB |
-| **UC02** | Standalone Live Stopwatch (`0` vidéo) & Live Multi-Track Gantt restauré | 16 | 6 406 | 0 vidéo chargée, ajout d'opérations inline, 4 tours Auto-Chain, rendu immédiat `.tl-bar` dans `#live-timeline-wrap`, groupement Opérateur/Station, Follow Playhead + zoom, 2e session + Reset Clock |
-| **UC03** | Shopfloor Layout (`1. Mesure`) → Spaghetti A* (`2. Analyse`) → PDCA ROI | 16 | 5 065 | Grille `24m × 14m`, ajout station/racks/obstacle central, `accessSide`, auto-layout, A* > Ligne droite, SVG lecture seule en Analyse, action corridor → `3. PDCA` avec temps de marche réaliste |
-| **UC04** | Capture SMED unifiée (Vidéo + Live) → Analyse SMED → 100 % des gains dans `3. PDCA` | 16 | 5 715 | Saisie SMED sous Vidéo (`#view-phase1`) + Chrono Live (`#live-capture-scope`), absence de `#roi-card` locale dans SMED, Externalisation IED→OED, Pit-Crew Equipe 2, Streamline -25 %, EPEI, contrôle bidirectionnel dans `3. PDCA` |
-| **UC05** | Variations & Mudas, Presets Méthodologie, Basic MOST, Student N/Req & Pareto | 16 | 5 734 | Rating 110 % / PFD +12 %, Basic MOST (`TMU`), exclusion d'observation aberrante, calcul `N/Req` Student, simulation Muda global + création PDCA |
-| **UC06** | Équilibrage Yamazumi (Métriques, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka) | 17 | 6 330 | Bascule LRT / Mean / Max, mode Mixed-Model (`Peak` & variante), verrouillage `Fixed`, Water Spider off-cycle, auto-équilibrage RPW, Split 2 opérateurs, carte Shojinka multi-scénarios |
-| **UC07** | PERT/CPM Précédence, SWCT Temps Bloqué, Mini-VSM Overflow & WIP PDCA | 15 | 4 813 | Liaison prédécesseurs PERT, détection chemin critique + violation Yamazumi, SWCT temps d'attente opérateur/machine, débordement tampon VSM → création PDCA WIP |
-| **UC08** | Ergonomie REBA/RULA, + PDCA Ergo, Capture SOP, Floutage Privé & Gouvernance TWI | 15 | 5 511 | Scoring REBA/RULA par segment, création carte PDCA ergonomie, capture vignette SOP + floutage irréversible côté client (`privacyBlur`), mode SWS & gouvernance révision |
-| **UC09** | Capacité Multi-Équipes (`1×8`..`3×8`) & Hub Financier Master `3. PDCA` | 15 | 5 974 | Modulation Yamazumi par poste/équipe, action capacité → `3. PDCA`, agrégation multi-sources sans double comptage, calcul CapEx & Payback (mois), bascule `Sim` |
-| **UC10** | Import Matrice CSV, Audit Binaire Excel `12` Feuilles, Study Diff, Dark Mode, A3 & `16` Vues | 16 | 7 603 | Import matrice opérations, vérification binaire `.xlsx` (`12` onglets exacts), Study Diff T0 vs T1 (`8` KPI), bascules unités, thème Dark, mode Présentation A3, audit responsive `16` vues |
+| **UC01** | Full Video Time Study (WebM synthétique réel, Auto-Chain, Muda, Undo/Redo, Persistance) | 16 | 7 865 | Upload WebM, 3 layouts Phase 1, `Enter` Auto-Chain, tag Muda 0,1s, split/liaison segment, PiP Gantt, export `.timestudy.json`, reload IndexedDB |
+| **UC02** | Standalone Live Stopwatch (`0` vidéo) & Live Multi-Track Gantt restauré | 16 | 6 661 | 0 vidéo chargée, ajout d'opérations inline, 4 tours Auto-Chain, rendu immédiat `.tl-bar` dans `#live-timeline-wrap`, groupement Opérateur/Station, Follow Playhead + zoom, 2e session + Reset Clock |
+| **UC03** | Shopfloor Layout (`1. Mesure`) → Spaghetti A* (`2. Analyse`) → PDCA ROI | 16 | 5 408 | Grille `24m × 14m`, ajout station/racks/obstacle central, `accessSide`, auto-layout, A* > Ligne droite, SVG lecture seule en Analyse, action corridor → `3. PDCA` avec temps de marche réaliste |
+| **UC04** | Capture SMED unifiée (Vidéo + Live) → Analyse SMED → 100 % des gains dans `3. PDCA` | 16 | 6 181 | Saisie SMED sous Vidéo (`#view-phase1`) + Chrono Live (`#live-capture-scope`), absence de `#roi-card` locale dans SMED, Externalisation IED→OED, Pit-Crew Equipe 2, Streamline -25 %, EPEI, contrôle bidirectionnel dans `3. PDCA` |
+| **UC05** | Variations & Mudas, Presets Méthodologie, Basic MOST, Student N/Req & Pareto | 16 | 6 557 | Rating 110 % / PFD +12 %, Basic MOST (`TMU`), exclusion d'observation aberrante, calcul `N/Req` Student, simulation Muda global + création PDCA |
+| **UC06** | Équilibrage Yamazumi (Métriques, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka) | 17 | 7 195 | Bascule LRT / Mean / Max, mode Mixed-Model (`Peak` & variante), verrouillage `Fixed`, Water Spider off-cycle, auto-équilibrage RPW, Split 2 opérateurs, carte Shojinka multi-scénarios |
+| **UC07** | PERT/CPM Précédence, SWCT Temps Bloqué, Mini-VSM Overflow & WIP PDCA | 15 | 5 375 | Liaison prédécesseurs PERT, détection chemin critique + violation Yamazumi, SWCT temps d'attente opérateur/machine, débordement tampon VSM → création PDCA WIP |
+| **UC08** | Ergonomie REBA/RULA, + PDCA Ergo, Capture SOP, Floutage Privé & Gouvernance TWI | 15 | 5 926 | Scoring REBA/RULA par segment, création carte PDCA ergonomie, capture vignette SOP + floutage irréversible côté client (`privacyBlur`), mode SWS & gouvernance révision |
+| **UC09** | Capacité Multi-Équipes (`1×8`..`3×8`) & Hub Financier Master `3. PDCA` | 15 | 6 467 | Modulation Yamazumi par poste/équipe, action capacité → `3. PDCA`, agrégation multi-sources sans double comptage, calcul CapEx & Payback (mois), bascule `Sim` |
+| **UC10** | Import Matrice CSV, Audit Binaire Excel `12` Feuilles, Study Diff, Dark Mode, A3 & `16` Vues | 16 | 8 476 | Import matrice opérations, vérification binaire `.xlsx` (`12` onglets exacts), Study Diff T0 vs T1 (`8` KPI), bascules unités, thème Dark, mode Présentation A3, audit responsive `16` vues |
 
 ---
 
@@ -96,11 +96,11 @@ Le scénario reproduit une ligne d'assemblage automobile de modules batterie 400
 
 L'audit automatisé parcourt les **16 vues × 2 thèmes (Light & Dark) = 32 balayages** et vérifie `1440×900` et `1280×720` :
 
-| Critère audit | Avant remédiation | Causes racines identifiées | Après remédiation (`HEAD`) |
+| Critère audit | Avant remédiation | Causes racines identifiées | Après remédiation (`Kaizen A3 + v1.2.0`) |
 |---|---:|---|---:|
-| **Contraste WCAG 2.2 SC 1.4.3** | `40` violations uniques | 1. `--text-3` Dark Mode `#94a3b8` (`< 4.5:1`) → `#a8b7cc`<br>2. `.brand .logo` dégradé clair/blanc → `var(--accent-contrast)` + `#0284c7`<br>3. `.btn.primary .kbd` opacité insuffisante → fond contrasté Light/Dark<br>4. Texte alertes PERT `var(--muda)` → `var(--bad)`<br>5. Badge `#0ea5e9` PERT → `var(--accent)` / `var(--accent-text)`<br>6. Palette badges REBA/RULA texte blanc (`#94a3b8`..`#ef4444`) → palette AA (`#475569`, `#047857`, `#15803d`, `#b45309`, `#c2410c`, `#b91c1c`) | **`0` violation** |
+| **Contraste WCAG 2.2 SC 1.4.3** | `40` violations initiales | 1. Tokens Kaizen A3 AA/AAA (`--text-3` `#555047` Light / `#b3ab9c` Dark, `--accent-text` `#1746a2` / `#7eb6ff`)<br>2. `.brand .logo` `<BrandMark />` SVG haute netteté<br>3. `[data-theme='dark'] .btn.primary .kbd` contrasté sur `--accent-contrast`<br>4. Texte alertes PERT `var(--bad)` & badge `var(--accent-text)`<br>5. Palette badges REBA/RULA texte blanc → palette AA (`#57534e`, `#0d7f4d`, `#4d7c0f`, `#b45309`, `#c2410c`, `#b91c1c`) | **`0` violation** |
 | **Nom accessible ARIA (SC 4.1.2)** | `0` manquant | Tous les boutons, onglets, curseurs et champs disposent d'un libellé accessible | **`0` manquant** |
-| **Taille des cibles (SC 2.5.8 & Gemba)** | `2` alertes | Curseur zoom timeline `input[type='range']` (`16 px` de haut en `phase1` et `live`) → `min-height: 24px` | **`0` alerte** |
+| **Taille des cibles (SC 2.5.8 & Gemba)** | `2` initiales + `189` Kaizen A3 (`< 24 px`) | Curseurs `input[type='range']`, `.btn.sm`, `.chip`, `.seg button`, `select` et champs portés à `min-height: 24px` (`min-width: 24px` sur `.btn.sm` / `.chip`) dans `app.css` | **`0` alerte** |
 | **Débordement horizontal (`scrollWidth`)** | `0` débordement | Vérifié à `1440×900` et `1280×720` sur les 32 combinaisons | **`0` débordement** |
 | **Défaut visuel SVG (`UC03` / `Spaghetti`)** | Flèches surdimensionnées | `<marker id="arrow">` utilisait `markerUnits="strokeWidth"` sur tracés épais → passé à `markerUnits="userSpaceOnUse"` (`10×10 px`) | **Corrigé & vérifié** |
 
@@ -112,16 +112,16 @@ L'audit automatisé parcourt les **16 vues × 2 thèmes (Light & Dark) = 32 bala
 
 | Workflow ergonomique mesuré | Clics | Actes mentaux $M$ | Distance totale (px) | $ID_{\text{Fitts}}$ max (bits) | Temps théorique KLM (s) |
 |---|---:|---:|---:|---:|---:|
-| 1. Live Stopwatch `Next Step` + `Stop Lap` | 2 | 1 | 554 | 3,34 | **3,16 s** |
-| 2. Variations Muda Simulator → `+ PDCA` | 3 | 2 | 1 319 | 4,31 | **4,65 s** |
-| 3. Layout Obstacle → Spaghetti A* → `+ PDCA` | 3 | 2 | 1 934 | 5,32 | **5,86 s** |
-| 4. SMED Externalize → Open `3. PDCA` | 2 | 1 | 886 | 4,40 | **3,46 s** |
-| 5. PDCA Toggle `Sim` → Diff / Excel Export | 2 | 1 | 1 458 | 5,58 | **3,84 s** |
+| 1. Live Stopwatch `Next Step` + `Stop Lap` | 2 | 1 | 518 | 3,25 | **3,13 s** |
+| 2. Variations Muda Simulator → `+ PDCA` | 3 | 2 | 1 316 | 4,25 | **4,62 s** |
+| 3. Layout Obstacle → Spaghetti A* → `+ PDCA` | 3 | 2 | 1 892 | 5,24 | **5,87 s** |
+| 4. SMED Externalize → Open `3. PDCA` | 2 | 1 | 1 031 | 4,54 | **3,53 s** |
+| 5. PDCA Toggle `Sim` → Diff / Excel Export | 2 | 1 | 1 439 | 5,59 | **3,83 s** |
 
 ### 6.2 Stress Test Performance (`100` Opérations / `1 500` Observations)
 
 Latence réelle de commutation de vue mesurée avec **100 opérations** et **1 500 observations** dans Chromium :
-- `spaghetti`: **63 ms** · `gantt`: **91 ms** · `smed`: **249 ms** · `pdca`: **252 ms** · `yamazumi`: **260 ms** · `overview`: **296 ms** · `variations`: **558 ms** · `pert`: **1 074 ms** (max = **1 074 ms**, sous le budget critique de `2 500 ms`).
+- `spaghetti`: **69 ms** · `gantt`: **174 ms** · `pdca`: **263 ms** · `yamazumi`: **268 ms** · `overview`: **310 ms** · `smed`: **318 ms** · `variations`: **735 ms** · `pert`: **736 ms** (max = **736 ms**, sous le budget critique de `2 500 ms`).
 
 ### 6.3 Adversarial Security, Chaos Monkey & Privacy
 

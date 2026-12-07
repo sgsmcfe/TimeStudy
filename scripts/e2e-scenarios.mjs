@@ -261,7 +261,7 @@ try {
         const obs = window.__timestudy.state.project.observations[0];
         window.__timestudy.media.seek((obs.startSec + obs.endSec) / 2);
       });
-      await page.click('button:has-text("✂ Split")');
+      await page.locator('#obs-inspector button:has-text("Split")').first().click();
       const afterSplit = await page.evaluate(() => window.__timestudy.state.project.observations.length);
       assert(afterSplit === beforeSplit + 1, `Expected observation count ${beforeSplit + 1} after split, got ${afterSplit}`);
       await page.locator('#timeline .tl-bar').first().click();
@@ -612,7 +612,7 @@ try {
   await runUseCase('UC04', 'Unified SMED Capture (Video + Live) -> SMED Analysis -> 100% Gains in 3. PDCA', async ({ page, step }) => {
     await step(1, 'Load demo study and switch Video capture focus to SMED', async () => {
       await page.click('#btn-load-demo');
-      await page.locator('#capture-scope-switch button:has-text("⚡ SMED")').click();
+      await page.locator('#capture-scope-switch button:has-text("SMED")').click();
       assert((await page.evaluate(() => window.__timestudy.state.ui.captureScope)) === 'smed', 'Scope not switched to smed');
     });
 
@@ -637,7 +637,7 @@ try {
     await step(4, 'Switch to Live Stopwatch with SMED focus enabled (#live-capture-scope)', async () => {
       await page.click('#nav-live');
       await page.waitForSelector('#view-live');
-      await page.locator('#live-capture-scope button:has-text("⚡ SMED")').click();
+      await page.locator('#live-capture-scope button:has-text("SMED")').click();
     });
 
     await step(5, 'Create 2nd SMED changeover step inside Live Stopwatch and record live lap', async () => {

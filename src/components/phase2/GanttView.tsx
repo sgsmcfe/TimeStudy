@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
+import { Icon } from '../Icons';
 import { GanttChart, type GLane } from './charts';
 import { observedGantt, standardGantt, type GanttGroup } from '../../engine/gantt';
 
@@ -43,13 +44,13 @@ export function GanttView() {
         if (i.waitSec && i.waitSec > 0) {
           list.push({
             start: i.start - i.waitSec, end: i.start,
-            label: `⏳ Wait for ${i.waitForOpId ? opName(i.waitForOpId) : 'predecessor'} (${fmt(i.waitSec)})`,
-            color: '#f59e0b', dashed: true,
+            label: `Wait for ${i.waitForOpId ? opName(i.waitForOpId) : 'predecessor'} (${fmt(i.waitSec)})`,
+            color: 'var(--nnva)', dashed: true,
           });
         }
         list.push({
           start: i.start, end: i.end,
-          label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [📦 ${i.decoupledByBuffer}]` : ''}`,
+          label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [WIP: ${i.decoupledByBuffer}]` : ''}`,
           color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked,
         });
         return list;
@@ -84,7 +85,7 @@ export function GanttView() {
       <div style={{ height: 14 }} />
       <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap">
         <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
-        <button className="btn sm" onClick={() => store.setView('pert')}>🕸 Edit PERT links</button>
+        <button className="btn sm" onClick={() => store.setView('pert')}><Icon name="pert" size={13} /> Edit PERT links</button>
         {over > 0 || sw.totalWaitSec > 0 ? <button className="btn sm" onClick={() => {
           const val = Math.max(0.5, +Math.max(sw.maxSec - sw.taktSec, sw.totalWaitSec).toFixed(1));
           store.addPdcaAction({
@@ -97,7 +98,7 @@ export function GanttView() {
         }}>+ PDCA</button> : null}
       </div>}>
         <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
-        <p className="small faint">Machine time &amp; masked manual ops run in parallel (dashed). PERT predecessors block downstream ops (amber ⏳ Wait) unless decoupled by a WIP buffer (📦).</p>
+        <p className="small faint">Machine time &amp; masked manual ops run in parallel (dashed). PERT predecessors block downstream ops (ochre Wait) unless decoupled by a WIP buffer.</p>
       </Card>
     </div>
   );

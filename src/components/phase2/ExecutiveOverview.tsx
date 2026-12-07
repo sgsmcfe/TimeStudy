@@ -12,6 +12,7 @@ import { evaluatePdcaPortfolio } from '../../engine/pdca';
 import { manualStandardFactor, primaryOperator } from '../../engine/statistics';
 import { checkPrecedenceViolations } from '../../engine/pert';
 import { fmtInt } from '../../engine/timeFormat';
+import { Icon } from '../Icons';
 
 export function ExecutiveOverview() {
   const { project, store } = useStudy();
@@ -44,9 +45,9 @@ export function ExecutiveOverview() {
     <div id="view-overview">
       {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)${methNote}`)}
       {pertViolations.length > 0 ? (
-        <div className="card" style={{ borderColor: 'var(--muda)', background: 'color-mix(in srgb, var(--muda) 8%, var(--panel))', marginBottom: 12 }}>
+        <div className="card" style={{ borderColor: 'var(--muda)', background: 'var(--muda-soft)', marginBottom: 12 }}>
           <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12 }}>
-            <b style={{ color: 'var(--bad)' }}>⛔ {pertViolations.length} PERT Precedence Violation(s)</b>
+            <b className="row" style={{ color: 'var(--muda-ink)', gap: 5 }}><Icon name="alert" size={14} /> {pertViolations.length} PERT Precedence Violation(s)</b>
             <span className="muted">({pertViolations.map(v => `${v.toName} before ${v.fromName}`).join('; ')})</span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => store.setView('pert')}>Fix in PERT →</button>

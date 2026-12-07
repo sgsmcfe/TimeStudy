@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis } from './shared';
 import { Card, Check, Kpi, Legend, Seg, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { CELL_PX, LayoutCanvas } from '../shared/LayoutCanvas';
 import { computeSpaghetti, type RouteMode } from '../../engine/spaghetti';
 
@@ -80,7 +81,7 @@ export function SpaghettiView() {
             <Seg label="Flow display" value={flowMode} onChange={setFlowMode} options={[{ v: 'aggregated', l: 'Aggregated' }, { v: 'classic', l: 'Classic spaghetti' }]} />
             <Check checked={off} onChange={setOff} label="Off-cycle trips" />
             <button type="button" className="btn sm" id="btn-edit-layout" onClick={() => store.setView('layout')}>
-              🗺 Edit Layout in 1. Mesure →
+              <Icon name="map" size={13} /> Edit Layout in 1. Mesure →
             </button>
           </div>
         }

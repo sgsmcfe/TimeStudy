@@ -117,7 +117,7 @@ Raw off-cycle duration $D$ uses `frequencyConfig.manualDurationSec` when $> 0$, 
   $$\text{LF}(u) = \min_{v \in \text{Succ}_{\text{active}}(u)} \text{LS}(v), \qquad \text{LS}(u) = \text{LF}(u) - d(u), \qquad \text{Slack}(v) = \text{LS}(v) - \text{ES}(v)$$
   A node is **critical** when $\text{Slack}(v) \le 10^{-4}\ \text{s}$. Active WIP buffers (`wipAvg > 0`) decouple immediate successor edges when `respectBuffers` is active.
 - **Observed Gantt**: Greedy sub-lane packing (`packRows`), merged non-machine busy union (`mergedBusy`).
-- **Standard Cycle (SWCT)**: Schedules cyclic operations in PERT topological order, positions `MACHINE` and masked manual tasks concurrently, and inserts explicit waiting gaps (`⏳ Wait`, summed in `totalWaitSec`) whenever a non-buffered predecessor ends after the current lane clock.
+- **Standard Cycle (SWCT)**: Schedules cyclic operations in PERT topological order, positions `MACHINE` and masked manual tasks concurrently, and inserts explicit waiting gaps (`Wait`, summed in `totalWaitSec`) whenever a non-buffered predecessor ends after the current lane clock.
 
 ---
 

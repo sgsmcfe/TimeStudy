@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle } from '../common';
+import { Icon } from '../Icons';
 import { evaluatePdcaPortfolio } from '../../engine/pdca';
 import { defaultCosting } from '../../data/defaults';
 import { fmtInt } from '../../engine/timeFormat';
@@ -211,17 +212,17 @@ export function PdcaView() {
                     <input type="text" className="grow" aria-label="PDCA title" value={act.title} onChange={e => store.updatePdcaAction(act.id, { title: e.target.value })} placeholder="Describe the Kaizen improvement…" />
                     <input type="text" style={{ width: 115 }} aria-label="Owner" value={act.owner} onChange={e => store.updatePdcaAction(act.id, { owner: e.target.value })} placeholder="Owner" />
                     <input type="text" style={{ width: 105 }} aria-label="Due date" value={act.dueDate} onChange={e => store.updatePdcaAction(act.id, { dueDate: e.target.value })} placeholder="YYYY-MM-DD" />
-                    <button type="button" className="btn sm ghost danger" aria-label="Delete PDCA action" onClick={() => store.deletePdcaAction(act.id)}>🗑</button>
+                    <button type="button" className="btn sm ghost danger" aria-label="Delete PDCA action" onClick={() => store.deletePdcaAction(act.id)}><Icon name="trash" size={13} /></button>
                   </div>
 
                   {/* Per-Card Marginal Gains Summary Bar */}
                   {imp ? (
                     <div className="row wrap" data-pdca-gain={act.id} style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'var(--panel-2)', border: '1px solid var(--border)', gap: 10 }}>
                       <span className="badge" style={{ fontWeight: 700 }}>{imp.effectSummary}</span>
-                      {imp.smedDeltaSecPerChangeover > 0 ? <span className="badge good mono">⚡ -{imp.smedDeltaSecPerChangeover.toFixed(0)} s/chg</span> : null}
-                      {imp.cycleDeltaSecPerPc > 0 ? <span className="badge good mono">⏱ -{imp.cycleDeltaSecPerPc.toFixed(2)} s/pc</span> : null}
+                      {imp.smedDeltaSecPerChangeover > 0 ? <span className="badge good mono"><Icon name="bolt" size={11} /> -{imp.smedDeltaSecPerChangeover.toFixed(0)} s/chg</span> : null}
+                      {imp.cycleDeltaSecPerPc > 0 ? <span className="badge good mono"><Icon name="stopwatch" size={11} /> -{imp.cycleDeltaSecPerPc.toFixed(2)} s/pc</span> : null}
                       {imp.bottleneckDeltaSec > 0 ? <span className="badge good mono">BN -{imp.bottleneckDeltaSec.toFixed(1)} s</span> : null}
-                      {imp.vsmWipDeltaPcs > 0 ? <span className="badge good mono">📦 -{imp.vsmWipDeltaPcs.toFixed(1)} pcs ({fmt(imp.vsmLeadDeltaSec)} lead)</span> : null}
+                      {imp.vsmWipDeltaPcs > 0 ? <span className="badge good mono"><Icon name="box" size={11} /> -{imp.vsmWipDeltaPcs.toFixed(1)} pcs ({fmt(imp.vsmLeadDeltaSec)} lead)</span> : null}
                       <span className="spacer" />
                       <span className="small mono" style={{ fontWeight: 700, color: imp.totalAnnualSavings > 0 ? 'var(--ok)' : 'var(--text-2)' }}>
                         +{fmtMoney(imp.totalAnnualSavings)}/yr ({(imp.annualLaborHoursSaved + imp.annualSmedHoursSaved).toFixed(1)} h/yr)

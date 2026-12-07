@@ -37,8 +37,9 @@ src/
 │   ├── mediaController.ts           # Unified <video>, virtual clock & Live Stopwatch playback controller
 │   ├── videoSnapshot.ts             # Operation-aware capture (offscreen video seek, stage, shop-floor diagram) & photo upload scaling
 │   └── privacyBlur.ts               # Client-side irreversible 14×14 px mosaic privacy pixelation
-├── styles/                          # Structured vanilla CSS (WCAG AA tokens, app, A3 print)
+├── styles/                          # Kaizen A3 High-Contrast vanilla CSS (tokens.css WCAG AA/AAA light + deep sumi dark, app.css sans-serif, print.css A3)
 └── components/
+    ├── Icons.tsx                    # Zero-dependency 1.5px engineering SVG icon set & Kaizen A3 BrandMark
     ├── Sidebar.tsx, common.tsx
     ├── shared/                      # LayoutCanvas (shared by 1. Mesure Layout Editor and 2. Analyse Spaghetti Diagram)
     ├── phase1/                      # Phase1Workspace (Time Study & SMED focus), LiveStopwatchWorkspace (+ Live Multi-Track Gantt), LayoutEditorView, VideoPlayerPanel (+ dual compare), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
@@ -66,7 +67,7 @@ src/
 | **3. Export, Storage & React UI** | `src/export/__tests__/{export_storage,matrixImport}.test.ts`, `src/components/__tests__/workflows.test.tsx` | SheetJS `.xlsx` **12-sheet** round-trip, Excel/CSV matrix import, debounced `FolderAutosaver`, standalone zero-video Live Stopwatch + restored Live Multi-Track Gantt, `1. Mesure / 2. Analyse / 3. PDCA` pillar switcher, Phase 1 layouts/hotkeys/undo, unified Video/Live SMED capture, Layout Editor, SMED → PDCA decoupling, Master PDCA Hub, and all 16 views (**14** suites / **151** Vitest tests total). |
 | **4. Smoke Browser E2E** | `scripts/e2e-verify.mjs` (`npm run test:e2e`) | Headless Chrome via `playwright-core` against `vite preview` verifying all **16 views** across 3 pillars, Layout→Spaghetti integration, Live Multi-Track Gantt, Master PDCA Hub, 12-sheet `.xlsx` download, dark mode, `1280×720` responsive layout, and **0 console/page errors**. |
 | **5. 10-Use-Case E2E Simulation** | `scripts/e2e-scenarios.mjs` (`npm run test:e2e:scenarios`) | **10 complete workflows (`UC01`–`UC10`) / 158 steps / 158 PNG screenshots**, validating WebM upload, zero-video Live Stopwatch, Layout→Spaghetti A\*, Video+Live SMED→PDCA, Mixed-Model/RPW/Water Spider/Baton/Shojinka, PERT/VSM, REBA/SOP Privacy Blur, Capacity/PDCA ROI, 12-sheet Excel binary verification, IndexedDB reload persistence, and 0 external requests. |
-| **6. Industrial HMI Crash-Test & Ergonomics Audit** | `scripts/e2e-hmi-crash-test.mjs` (`npm run test:crash`) | Realistic industrial scenario (**EV-Pack Module 400V — Usine Lyon-Vénissieux**, 19 ops / 11 PDCA actions across 8 sources / `78,033 EUR/yr` ROI), **32 WCAG 2.2 AA sweeps** (Light + Dark × 16 views: `0` contrast, ARIA, target-size, or overflow violations), empirical **GOMS-KLM & Fitts's Law** benchmark, XSS/corrupted-JSON adversarial test, **100-op / 1,500-obs** latency stress test (max `1,074 ms`), and 80-action deterministic Chaos Monkey. See [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md). |
+| **6. Industrial HMI Crash-Test & Ergonomics Audit** | `scripts/e2e-hmi-crash-test.mjs` (`npm run test:crash`) | Realistic industrial scenario (**EV-Pack Module 400V — Usine Lyon-Vénissieux**, 19 ops / 11 PDCA actions across 8 sources / `78,033 EUR/yr` ROI), **32 WCAG 2.2 AA sweeps** (Light + Dark × 16 views: `0` contrast, ARIA, target-size, or overflow violations), empirical **GOMS-KLM & Fitts's Law** benchmark, XSS/corrupted-JSON adversarial test, **100-op / 1,500-obs** latency stress test (max `736 ms`), and 80-action deterministic Chaos Monkey. See [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md). |
 
 ---
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty } from '../common';
+import { Icon } from '../Icons';
 import { YamazumiChart } from './charts';
 import {
   computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen,
@@ -51,7 +52,7 @@ export function YamazumiView() {
   const ergoColors = useMemo(() => {
     if (!colorByErgo) return undefined;
     const map: Record<string, string> = {};
-    for (const op of project.operations) map[op.id] = op.ergo ? computeReba(op.ergo).color : '#94a3b8';
+    for (const op of project.operations) map[op.id] = op.ergo ? computeReba(op.ergo).color : '#57534e';
     return map;
   }, [colorByErgo, project.operations]);
   const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
@@ -167,7 +168,7 @@ export function YamazumiView() {
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
         <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
-        <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label="🦴 REBA Ergonomics" />
+        <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> REBA Ergonomics</span>} />
         {(project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>
@@ -197,8 +198,8 @@ export function YamazumiView() {
             onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
         </ChartFrame>
         <Legend items={colorByErgo
-          ? [{ label: 'REBA 1–3 Low', color: '#15803d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#475569' }, { label: 'Takt', color: 'var(--takt)' }]
-          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(244,63,94,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
+          ? [{ label: 'REBA 1–3 Low', color: '#0d7f4d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
+          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
       </Card>
       {future ? (
         <>
@@ -208,7 +209,7 @@ export function YamazumiView() {
               <label className="row small muted">Max ops
                 <input type="number" min={1} max={12} style={{ width: 52 }} id="in-max-ops" value={maxOps} onChange={e => setMaxOps(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
               </label>
-              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}>⚡ Auto-generate 1 → {maxOps}</button>
+              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}><Icon name="bolt" size={13} /> Auto-generate 1 → {maxOps}</button>
               <button className="btn sm" id="btn-add-scenario" onClick={addCustomScenario}>＋ Custom</button>
               {activeScenario ? <button className="btn sm ghost" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>Base Future</button> : null}
             </div>
@@ -253,7 +254,7 @@ export function YamazumiView() {
                   </tbody>
                 </table>
               </div>
-            ) : <Empty>Click <b>⚡ Auto-generate 1 → {maxOps}</b> to build optimally balanced line configurations for 1, 2, 3… operators using your Kaizen Future times.</Empty>}
+            ) : <Empty>Click <b>Auto-generate 1 → {maxOps}</b> to build optimally balanced line configurations for 1, 2, 3… operators using your Kaizen Future times.</Empty>}
           </Card>
 
           <div style={{ height: 14 }} />
@@ -261,8 +262,8 @@ export function YamazumiView() {
             <div className="row wrap" style={{ marginBottom: 10 }}>
               {!activeScenario ? (
                 <>
-                  <button className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}>⚖ Auto-balance (RPW + PERT)</button>
-                  <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}>🕷 Add Water Spider (move all off-cycle tasks)</button>
+                  <button className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}><Icon name="scale" size={14} /> Auto-balance (RPW + PERT)</button>
+                  <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}><Icon name="route" size={14} /> Add Water Spider (move all off-cycle tasks)</button>
                   <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
                 </>
               ) : null}
@@ -336,7 +337,7 @@ export function YamazumiView() {
                   {project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2) ? (
                     <button type="button" className="btn sm primary" id="btn-autobalance-shared"
                       onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceSharedZones(p, { metric, includeOffCycle: off }, a) } }))}>
-                      ⚡ Auto-balance shared zones
+                      <Icon name="bolt" size={13} /> Auto-balance shared zones
                     </button>
                   ) : null}
                 </div>
@@ -358,8 +359,8 @@ export function YamazumiView() {
               const vList = checkPrecedenceViolations(project, opToBar, barRank, barName);
               if (!vList.length) return null;
               return (
-                <div id="yam-pert-violations" style={{ background: 'color-mix(in srgb, var(--muda) 10%, var(--panel))', border: '1px solid var(--muda)', borderRadius: 6, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>
-                  <b style={{ color: 'var(--bad)' }}>⛔ PERT Precedence Violation ({vList.length}):</b>{' '}
+                <div id="yam-pert-violations" style={{ background: 'var(--muda-soft)', border: '1px solid var(--muda)', borderRadius: 4, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>
+                  <b className="row" style={{ color: 'var(--muda-ink)', gap: 5, display: 'inline-flex' }}><Icon name="alert" size={14} /> PERT Precedence Violation ({vList.length}):</b>{' '}
                   {vList.map((v, i) => <span key={i}>{i > 0 ? ' · ' : ''}<b>{v.toName}</b> ({v.toBar}) cannot run before <b>{v.fromName}</b> ({v.fromBar})</span>)}{' '}
                   <button type="button" className="btn sm ghost" onClick={() => store.setView('pert')}>Open PERT →</button>
                 </div>
@@ -392,7 +393,7 @@ export function YamazumiView() {
                           data-fixed-op={op.id}
                           title="Anchor operation to its current station/operator during RPW Auto-Balance"
                           onClick={() => store.commit(pr => updateOperation(pr, op.id, { fixedStation: !op.fixedStation }))}>
-                          {op.fixedStation ? '🏛 Fixed' : '⚓ Pin'}
+                          {op.fixedStation ? 'Fixed' : 'Pin'}
                         </button>
                       </td>
                       <td className="num">{fmt(p.beforeSec)}</td>
@@ -471,7 +472,7 @@ export function YamazumiView() {
                         ) : (
                           <div className="row" style={{ gap: 4 }}>
                             <button type="button" className="btn sm" data-split-op={op.id} disabled={!otherBars.length}
-                              onClick={() => setOpSplit(op.id, { part1Name: `${op.name} — Part 1`, part2Name: `${op.name} — Part 2`, targetBar: otherBars[0]!.id, secondPct: 50 })}>✂ Split 2 tasks</button>
+                              onClick={() => setOpSplit(op.id, { part1Name: `${op.name} — Part 1`, part2Name: `${op.name} — Part 2`, targetBar: otherBars[0]!.id, secondPct: 50 })}><Icon name="scissors" size={12} /> Split 2 tasks</button>
                             <button type="button" className="btn sm ghost" title="Add PDCA action for this operation"
                               onClick={() => store.addPdcaAction({ title: `Improve "${op.name}"`, source: 'yamazumi', operationIds: [op.id], reductionMode: 'pct', reductionValue: 30, simLink: { kind: 'op_reduction', refId: op.id, meta: '-30% NVA' } })}>+ PDCA</button>
                           </div>

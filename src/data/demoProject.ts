@@ -24,19 +24,19 @@ const SPIKES: Spike[] = [
 export function buildDemoProject(): Project {
   const rnd = mulberry32(42);
   const stations = [
-    { id: 'st1', name: 'St 1 · Frame Prep', code: 'ST1', color: '#0ea5e9', order: 1 }, { id: 'st2', name: 'St 2 · Torque', code: 'ST2', color: '#14b8a6', order: 2 },
-    { id: 'st3', name: 'St 3 · Test', code: 'ST3', color: '#6366f1', order: 3 }, { id: 'st4', name: 'St 4 · Pack', code: 'ST4', color: '#f59e0b', order: 4 },
+    { id: 'st1', name: 'St 1 · Frame Prep', code: 'ST1', color: '#0369a1', order: 1 }, { id: 'st2', name: 'St 2 · Torque', code: 'ST2', color: '#0f766e', order: 2 },
+    { id: 'st3', name: 'St 3 · Test', code: 'ST3', color: '#1d4ed8', order: 3 }, { id: 'st4', name: 'St 4 · Pack', code: 'ST4', color: '#b45309', order: 4 },
   ];
   const locations = [
-    { id: 'loc-rack', name: 'Component Rack A', code: 'RACK-A', kind: 'rack' as const, isOffProcess: false, color: '#f59e0b' },
-    { id: 'loc-tools', name: 'Tool Board', code: 'TOOLS', kind: 'tool_board' as const, isOffProcess: false, color: '#84cc16' },
-    { id: 'loc-qc', name: 'QC Table', code: 'QC', kind: 'qc' as const, isOffProcess: false, color: '#ec4899' },
-    { id: 'loc-super', name: 'Supermarket', code: 'SUPER', kind: 'supermarket' as const, isOffProcess: true, color: '#8b5cf6' },
+    { id: 'loc-rack', name: 'Component Rack A', code: 'RACK-A', kind: 'rack' as const, isOffProcess: false, color: '#b45309' },
+    { id: 'loc-tools', name: 'Tool Board', code: 'TOOLS', kind: 'tool_board' as const, isOffProcess: false, color: '#4d7c0f' },
+    { id: 'loc-qc', name: 'QC Table', code: 'QC', kind: 'qc' as const, isOffProcess: false, color: '#be185d' },
+    { id: 'loc-super', name: 'Supermarket', code: 'SUPER', kind: 'supermarket' as const, isOffProcess: true, color: '#6d28d9' },
   ];
   const operators = [
-    { id: 'op1', name: 'Operator 1', code: 'OP1', color: '#0ea5e9', role: 'line' as const, defaultStationId: 'st1' },
-    { id: 'op2', name: 'Operator 2', code: 'OP2', color: '#f43f5e', role: 'line' as const, defaultStationId: 'st2' },
-    { id: 'op3', name: 'Operator 3', code: 'OP3', color: '#10b981', role: 'line' as const, defaultStationId: 'st3' },
+    { id: 'op1', name: 'Operator 1', code: 'OP1', color: '#1746a2', role: 'line' as const, defaultStationId: 'st1' },
+    { id: 'op2', name: 'Operator 2', code: 'OP2', color: '#c81e1e', role: 'line' as const, defaultStationId: 'st2' },
+    { id: 'op3', name: 'Operator 3', code: 'OP3', color: '#0d7f4d', role: 'line' as const, defaultStationId: 'st3' },
   ];
   const mk = (id: string, order: number, name: string, category: Operation['category'], st: string, operator: string, extra: Partial<Operation> = {}): Operation => ({
     id, sequenceOrder: order, name, code: `E${order}`, scope: 'cyclic', category, defaultStationId: st, defaultOperatorId: operator,
@@ -98,11 +98,11 @@ export function buildDemoProject(): Project {
   }
   const blk = (id: string, type: LayoutBlock['type'], refId: string | undefined, label: string, x: number, y: number, width: number, height: number, accessSide: LayoutBlock['accessSide'], color: string): LayoutBlock => ({ id, type, refId, label, x, y, width, height, accessSide, color });
   const blocks: LayoutBlock[] = [
-    blk('b-st1', 'station', 'st1', 'St 1', 4, 4, 8, 6, 'bottom', '#0ea5e9'), blk('b-st2', 'station', 'st2', 'St 2', 18, 4, 8, 6, 'bottom', '#14b8a6'),
-    blk('b-st3', 'station', 'st3', 'St 3', 32, 4, 8, 6, 'bottom', '#6366f1'), blk('b-st4', 'station', 'st4', 'St 4', 46, 4, 8, 6, 'bottom', '#f59e0b'),
-    blk('b-conv', 'obstacle', undefined, 'Conveyor', 14, 14, 32, 3, 'center', '#64748b'),
-    blk('b-rack', 'location', 'loc-rack', 'Rack A', 4, 28, 8, 4, 'top', '#f59e0b'), blk('b-tools', 'location', 'loc-tools', 'Tool Board', 18, 28, 8, 4, 'top', '#84cc16'),
-    blk('b-qc', 'location', 'loc-qc', 'QC Table', 32, 28, 8, 4, 'top', '#ec4899'), blk('b-super', 'location', 'loc-super', 'Supermarket', 48, 28, 10, 4, 'top', '#8b5cf6'),
+    blk('b-st1', 'station', 'st1', 'St 1', 4, 4, 8, 6, 'bottom', '#0369a1'), blk('b-st2', 'station', 'st2', 'St 2', 18, 4, 8, 6, 'bottom', '#0f766e'),
+    blk('b-st3', 'station', 'st3', 'St 3', 32, 4, 8, 6, 'bottom', '#1d4ed8'), blk('b-st4', 'station', 'st4', 'St 4', 46, 4, 8, 6, 'bottom', '#b45309'),
+    blk('b-conv', 'obstacle', undefined, 'Conveyor', 14, 14, 32, 3, 'center', '#57534e'),
+    blk('b-rack', 'location', 'loc-rack', 'Rack A', 4, 28, 8, 4, 'top', '#b45309'), blk('b-tools', 'location', 'loc-tools', 'Tool Board', 18, 28, 8, 4, 'top', '#4d7c0f'),
+    blk('b-qc', 'location', 'loc-qc', 'QC Table', 32, 28, 8, 4, 'top', '#be185d'), blk('b-super', 'location', 'loc-super', 'Supermarket', 48, 28, 10, 4, 'top', '#6d28d9'),
   ];
   return {
     id: 'demo-line-a', name: 'Demo · Assembly Line A', description: 'Realistic pre-loaded study: 3 operators, 4 stations, 15 cycles, batch + off-cycle tasks, Muda spikes (2 intentionally untagged), WIP buffers and a 25 cm grid layout.',

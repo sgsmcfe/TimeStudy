@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { sortedOps } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
+import { Icon } from '../Icons';
 
 /**
  * Rapid capture strip for 20-30+ operations:
@@ -23,7 +24,7 @@ export function QuickCaptureBar() {
     <div className="quick-bar" id="quick-capture-bar">
       <div className="row" style={{ gap: 6 }}>
         {cur && curOp ? (
-          <span className="row small" id="active-step-pill" style={{ background: 'rgba(244,63,94,.14)', padding: '3px 9px', borderRadius: 999 }}>
+          <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '3px 9px', borderRadius: 'var(--radius-sm)' }}>
             <span className="rec-dot" />
             <b>{curOp.name}</b>
             <span className="mono">{elapsed.toFixed(1)}s</span>
@@ -35,13 +36,13 @@ export function QuickCaptureBar() {
         )}
       </div>
       <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()} title="Stop current step & start next for active operator (Enter)">
-        {cur ? `⏭ Next: ${nextOp?.name ?? '—'}` : `▶ Start: ${nextOp?.name ?? '—'}`} <span className="kbd">Enter</span>
+        {cur ? `→ Next: ${nextOp?.name ?? '—'}` : `▶ Start: ${nextOp?.name ?? '—'}`} <span className="kbd">Enter</span>
       </button>
       <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()} title="Stop current step without chaining (S)">
         ■ Stop <span className="kbd">S</span>
       </button>
       <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} title="Jump to any operation by name or code (/)">
-        🔍 Jump to Op… <span className="kbd">/</span>
+        <Icon name="search" size={13} /> Jump to Op… <span className="kbd">/</span>
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
       <span className="spacer" />

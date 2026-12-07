@@ -37,8 +37,9 @@
 
 ### 1.1 Principes d'architecture
 - **Source de vérité unique** : les **16 vues** de l'atelier — organisées en **3 piliers Lean** (**1. Mesure · Gemba** [4] : *Video Timing*, *Live Stopwatch* autonome avec Gantt multi-pistes, *Shopfloor Layout*, *Setup & Methodology* ; **2. Analyse · Diagnostic** [9] : *Executive Overview*, *Variations & Mudas*, *Gantt & SWCT*, *PERT*, *Yamazumi*, *SMED Analysis*, *Spaghetti Diagram*, *Mini-VSM*, *Takt & Capacité* ; **3. PDCA · Standard & ROI** [3] : *PDCA & Kaizen ROI Hub*, *Standard Work SOP/SWS*, *Exports & Study Diff*) plus le classeur Excel 12 feuilles — dérivent en temps réel d'un seul objet `Project` immuable géré par `StudyStore` (historique Undo/Redo jusqu'à 200 états).
-- **Séparation stricte Mesuré vs Simulation** : en *2. Analyse* et *3. PDCA*, un basculeur global (`📏 Measured` / `🧪 Simulation`) et un bandeau persistant garantissent que les scénarios simulés (`project.kaizen`) n'altèrent jamais les observations chronométrées et la géométrie de base (`project.observations`, `project.layout`).
+- **Séparation stricte Mesuré vs Simulation** : en *2. Analyse* et *3. PDCA*, un basculeur global (`Measured` / `Simulation`) et un bandeau persistant garantissent que les scénarios simulés (`project.kaizen`) n'altèrent jamais les observations chronométrées et la géométrie de base (`project.observations`, `project.layout`).
 - **Moteurs de calcul purs** : chaque moteur (`src/engine/*.ts`) est une fonction pure TypeScript sans dépendance DOM/React, intégralement testable en isolation.
+- **Charte graphique « Kaizen A3 Haute Netteté » (WCAG AA/AAA, zéro dépendance CDN)** : interface technique inspirée des feuilles A3 Toyota (`src/styles/tokens.css`, `app.css`, `print.css`), cartes blanc pur (`#ffffff`) sur fond pierre chaude (`#e7e1d5`) avec accent bleu encre (`#1746a2`) + mode sombre Sumi profond (`#0e0d0b` / `#1c1a17` / `#7eb6ff`), typographie 100 % sans-serif haute lisibilité (`>= 12px` sur tous les libellés), palette Lean vive calibrée pour l'atelier et la vidéoprojection (VA/NNVA/Muda/Machine/Hors-cycle & REBA/RULA), tableaux zébrés, boutons désactivés lisibles en pointillés, bandeau KPI continu à filets fins et iconographie vectorielle SVG `1.5px` dédiée (`src/components/Icons.tsx`).
 
 ```mermaid
 flowchart LR
@@ -237,7 +238,7 @@ Sur l'ordre topologique de Kahn (`topologicalSortOps`) :
 
 ### 8.3 Levée automatique du blocage par Buffer WIP (`isDecoupledByBuffer`)
 En **flux pièce-à-pièce strict**, $B$ doit attendre la fin de $A$. En revanche, si un **buffer WIP actif** (`wipAvg > 0`) est placé immédiatement après $A$ (`afterOperationId === A`) ou entre la station de $A$ et celle de $B$ (`fromStationId === st(A)` et `toStationId === st(B)`), l'opérateur aval traite en régime établi la pièce $N-1$ stockée dans le buffer pendant que l'opérateur amont traite la pièce $N$ :
-- Le blocage temps réel dans le **Gantt SWCT** est **levé** (badge `[📦 Buffer]`).
+- Le blocage temps réel dans le **Gantt SWCT** est **levé** (badge `[WIP: Buffer]`).
 - L'alerte de violation dans **Yamazumi** est **levée** sur ce lien.
 - Dans l'onglet **PERT**, l'utilisateur peut basculer instantanément entre la vue **Logical (1-piece)** (blocage strict) et **Buffered (lift WIP block)** (régime établi avec buffers).
 
@@ -420,4 +421,4 @@ L'application est validée à chaque évolution via GitHub Actions (`CI` + `Depl
 3. **Validation Navigateur Réel E2E, 10 Use Cases & Crash-Test Industriel IHM (`e2e-verify.mjs`, `e2e-scenarios.mjs`, `e2e-hmi-crash-test.mjs`)** :
    - **Smoke E2E 16 vues** (`npm run test:e2e`) : 0 erreur console/page et export `.xlsx` 12 feuilles vérifié.
    - **Simulation Intégrale 10 Use Cases / 158 étapes / 158 captures** (`npm run test:e2e:scenarios`) : WebM réel, Live Stopwatch autonome (0 vidéo) + Live Gantt, Layout → Spaghetti A\*, SMED Vidéo+Live → Hub Master `3. PDCA`, Mixed-Model/RPW, PERT/VSM, REBA/SOP Privacy Blur, Capacité, Diff & persistance IndexedDB (`0` requête réseau externe).
-   - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 1 074 ms`) et Chaos Monkey `80` actions.
+   - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 736 ms`) et Chaos Monkey `80` actions.
