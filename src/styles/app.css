@@ -101,9 +101,10 @@ h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
 }
 .collapsed .nav-item { justify-content: center; border-left: 0; border-radius: var(--radius-sm); padding: 8px 6px; }
 .nav-ico { width: 18px; display: inline-flex; align-items: center; justify-content: center; flex: none; color: inherit; }
-.side-foot { border-top: 1px solid var(--border); padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--sidebar); }
+.side-foot { border-top: 1px solid var(--border); padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; background: var(--sidebar); }
+.side-foot .btn.sm { padding: 3px 6px; font-size: 11.5px; gap: 4px; }
 .side-foot .seg button { padding: 3px 7px; font-size: 11.5px; }
-.side-legal { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); padding: 3px 0 0; flex-wrap: wrap; }
+.side-legal { display: flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); padding: 2px 0 0; flex-wrap: wrap; }
 .side-legal a { color: var(--text-3); text-decoration: none; font-weight: 500; }
 .side-legal a:hover { color: var(--accent); text-decoration: underline; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

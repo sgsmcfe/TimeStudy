@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { sanitizeProject, parseProjectJson } from '../sanitizer';
-import { buildDemoProject } from '../../data/demoProject';
+import { buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { analyze } from '../statistics';
 import { autoBalanceRpw, computeYamazumi } from '../yamazumi';
 import { computeSpaghetti } from '../spaghetti';
@@ -129,6 +129,35 @@ describe('pathological edge cases', () => {
     finite({ ...d, stations: d.stations.slice(1) }); finite({ ...d, operators: d.operators.slice(1) }); finite({ ...d, locations: [] }); finite({ ...d, mudaTags: [] });
   });
   it('video with zero duration / no videos', () => { const d = buildDemoProject(); finite({ ...d, videos: [] }); finite({ ...d, videos: d.videos.map(v => ({ ...v, durationSec: 0 })) }); });
+  it('round-trips Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) with 0 warnings and exact consolidated PDCA KPIs', () => {
+    const dB = buildDemoProjectB();
+    expect(dB.operations).toHaveLength(19);
+    expect(dB.observations).toHaveLength(63);
+    expect(dB.kaizen.active).toBe(false);
+    expect((dB.kaizen.pdca ?? []).filter(a => a.enabled)).toHaveLength(11);
+
+    const { project, warnings } = sanitizeProject(JSON.parse(JSON.stringify(dB)));
+    expect(warnings).toEqual([]);
+    expect(project).not.toBeNull();
+
+    finite(dB);
+    finite({ ...dB, kaizen: { ...dB.kaizen, active: true } });
+
+    const sa = computeSpaghetti(dB, { route: 'astar' });
+    const sd = computeSpaghetti(dB, { route: 'direct' });
+    expect(sa.totalPerPiece).toBeGreaterThan(sd.totalPerPiece);
+
+    const port = evaluatePdcaPortfolio(dB);
+    expect(port.bySource).toHaveLength(8);
+    expect(port.bottleneckBeforeSec).toBeCloseTo(196.7, 1);
+    expect(port.bottleneckAfterSec).toBeCloseTo(180.3, 1);
+    expect(port.bottleneckAfterSec).toBeLessThan(192.86);
+    expect(port.smedBeforeSec).toBeCloseTo(920, 1);
+    expect(port.smedAfterSec).toBeCloseTo(393.2, 1);
+    expect(Math.round(port.smedSavedPct)).toBe(57);
+    expect(port.vsmWipSavedPcs).toBeCloseTo(22, 1);
+    expect(Math.round(port.totalAnnualSavings)).toBe(78033);
+  });
 });
 
 describe('Monte Carlo shopfloor simulation (1,000 random factories)', () => {

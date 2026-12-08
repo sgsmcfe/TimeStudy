@@ -33,7 +33,7 @@ Vérifier et mettre à jour la cohérence exacte entre le code réel et :
 
 ### B. Validation Multi-Couches
 ```bash
-npm run verify:all          # typecheck + Vitest (14 suites / 151 tests unitaires, métamorphiques, Monte Carlo, UI) + vite build
+npm run verify:all          # typecheck + Vitest (14 suites / 154 tests unitaires, métamorphiques, Monte Carlo, UI) + vite build
 npm run test:e2e            # Chromium headless smoke E2E sur les 16 vues et l'export Excel 12 feuilles
 npm run test:e2e:scenarios  # Simulation intégrale 10 Use Cases / 158 étapes / 158 captures écran
 npm run test:crash          # Crash-Test industriel EV-Pack 400V, 32 balayages WCAG 2.2 AA, GOMS-KLM, XSS/Fuzz, Stress 1500 obs & Chaos Monkey

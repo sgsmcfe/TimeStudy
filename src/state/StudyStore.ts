@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { emptyProject, uid } from '../data/defaults';
-import { buildDemoProject, DEMO_VIDEO_ID } from '../data/demoProject';
+import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, ProjectStore, defaultPrefs, makeDefaultKV, type Prefs, importProjectText } from '../storage/persistence';
@@ -115,9 +115,18 @@ export class StudyStore {
       let p = id ? await this.persistence.loadProject(id) : null;
       this.ui = { ...this.ui, prefs };
       if (p) this.project = p;
-      else { p = this.project; await this.persistence.saveProject(p); await this.persistence.setActiveId(p.id); }
+      else {
+        p = this.project;
+        await this.persistence.saveProject(p);
+        if (p.id === DEMO_A_PROJECT_ID) {
+          const demoB = { ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 };
+          await this.persistence.saveProject(demoB);
+        }
+        await this.persistence.setActiveId(p.id);
+      }
       await this.autosaver.restore();
-      this.ui = { ...this.ui, loaded: true, projects: await this.persistence.listProjects() };
+      const projects = await this.persistence.listProjects();
+      this.ui = { ...this.ui, loaded: true, projects };
     } catch { this.ui = { ...this.ui, loaded: true }; }
     this.applyProjectToUi(); this.refreshAutosave();
   }
@@ -128,10 +137,12 @@ export class StudyStore {
   }
   async flushSave() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = undefined; }
+    const snapshot = this.project;
     try {
-      await this.persistence.saveProject(this.project); await this.persistence.setActiveId(this.project.id);
-      this.autosaver.schedule(this.project);
-      this.ui = { ...this.ui, projects: await this.persistence.listProjects() }; this.emit();
+      await this.persistence.saveProject(snapshot); await this.persistence.setActiveId(snapshot.id);
+      this.autosaver.schedule(snapshot);
+      const projects = await this.persistence.listProjects();
+      this.setUi({ projects });
     } catch { this.toast('Could not save to browser storage'); }
   }
 
@@ -171,14 +182,23 @@ export class StudyStore {
     p.stations.push({ id: uid('st'), name: 'Station 1', code: 'ST1', color: '#0ea5e9', order: 1 });
     await this.loadProjectObject(p); this.setUi({ view: 'phase1' });
   }
-  async loadDemo() { await this.loadProjectObject(buildDemoProject()); this.setUi({ view: 'phase1' }); }
+  async loadDemo(variant: 'a' | 'b' = 'a') {
+    const p = variant === 'b' ? buildDemoProjectB() : buildDemoProject();
+    await this.loadProjectObject(p);
+    this.setUi({ view: 'phase1' });
+    this.toast(variant === 'b' ? 'Loaded Demo B — EV-Pack Module 400V (Lyon-Vénissieux)' : 'Loaded Demo A — Assembly Line A');
+  }
+  async loadDemoB() { await this.loadDemo('b'); }
   async openProject(id: string) { const p = await this.persistence.loadProject(id); if (p) await this.loadProjectObject(p); }
   async deleteProject(id: string) {
     await this.persistence.deleteProject(id);
     if (id === this.project.id) {
       const rest = (await this.persistence.listProjects())[0];
       if (rest) await this.openProject(rest.id); else await this.newProject('New Study');
-    } else { this.setUi({ projects: await this.persistence.listProjects() }); }
+    } else {
+      const projects = await this.persistence.listProjects();
+      this.setUi({ projects });
+    }
   }
   async importText(text: string): Promise<boolean> {
     const r = importProjectText(text);

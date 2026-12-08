@@ -41,7 +41,7 @@ Ce document formalise l'architecture de vérification multicouche et les critèr
 | Couche | Commande CLI | Script / Suite | Couverture vérifiée |
 |---|---|---|---|
 | **1. Typage strict** | `npm run typecheck` | `tsc --noEmit` (`noUncheckedIndexedAccess: true`) | 0 erreur de typage sur tout `src/` |
-| **2. Unitaires, Métamorphiques & Monte Carlo** | `npm run test` | Vitest (`14` fichiers, `151` tests dont `robustness.test.ts` + `metamorphic.test.ts` + `workflows.test.tsx`) | Formules statistiques, Yamazumi, SMED, PDCA Hub, PERT, Spaghetti A*, VSM, REBA/RULA, Diff, XLSX, workflows UI |
+| **2. Unitaires, Métamorphiques & Monte Carlo** | `npm run test` | Vitest (`14` fichiers, `154` tests dont `robustness.test.ts` + `metamorphic.test.ts` + `workflows.test.tsx`) | Formules statistiques, Yamazumi, SMED, PDCA Hub, PERT, Spaghetti A*, VSM, REBA/RULA, Diff, XLSX, Demo A/B, workflows UI |
 | **3. Build Production** | `npm run build` | `vite build` | Bundle client ES/CSS sans erreur (`dist/`) |
 | **4. Smoke E2E 16 Vues** | `npm run test:e2e` | [`scripts/e2e-verify.mjs`](../scripts/e2e-verify.mjs) | Parcours critique des 16 vues, intégration Layout→Spaghetti, SMED→PDCA, Live Gantt, export XLSX 12 feuilles |
 | **5. Simulation Intégrale 10 Use Cases** | `npm run test:e2e:scenarios` | [`scripts/e2e-scenarios.mjs`](../scripts/e2e-scenarios.mjs) | **10 scénarios E2E / 158 étapes / 158 captures écran**, persistance IndexedDB après rechargement, 0 erreur |
@@ -55,16 +55,16 @@ Résultats exécutés dans Chromium Headless (`1440×900`) — `0` erreur consol
 
 | Code | Scénario industriel simulé | Étapes | Durée (ms) | Vérifications clés |
 |---|---|---:|---:|---|
-| **UC01** | Full Video Time Study (WebM synthétique réel, Auto-Chain, Muda, Undo/Redo, Persistance) | 16 | 7 865 | Upload WebM, 3 layouts Phase 1, `Enter` Auto-Chain, tag Muda 0,1s, split/liaison segment, PiP Gantt, export `.timestudy.json`, reload IndexedDB |
-| **UC02** | Standalone Live Stopwatch (`0` vidéo) & Live Multi-Track Gantt restauré | 16 | 6 661 | 0 vidéo chargée, ajout d'opérations inline, 4 tours Auto-Chain, rendu immédiat `.tl-bar` dans `#live-timeline-wrap`, groupement Opérateur/Station, Follow Playhead + zoom, 2e session + Reset Clock |
-| **UC03** | Shopfloor Layout (`1. Mesure`) → Spaghetti A* (`2. Analyse`) → PDCA ROI | 16 | 5 408 | Grille `24m × 14m`, ajout station/racks/obstacle central, `accessSide`, auto-layout, A* > Ligne droite, SVG lecture seule en Analyse, action corridor → `3. PDCA` avec temps de marche réaliste |
-| **UC04** | Capture SMED unifiée (Vidéo + Live) → Analyse SMED → 100 % des gains dans `3. PDCA` | 16 | 6 181 | Saisie SMED sous Vidéo (`#view-phase1`) + Chrono Live (`#live-capture-scope`), absence de `#roi-card` locale dans SMED, Externalisation IED→OED, Pit-Crew Equipe 2, Streamline -25 %, EPEI, contrôle bidirectionnel dans `3. PDCA` |
-| **UC05** | Variations & Mudas, Presets Méthodologie, Basic MOST, Student N/Req & Pareto | 16 | 6 557 | Rating 110 % / PFD +12 %, Basic MOST (`TMU`), exclusion d'observation aberrante, calcul `N/Req` Student, simulation Muda global + création PDCA |
-| **UC06** | Équilibrage Yamazumi (Métriques, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka) | 17 | 7 195 | Bascule LRT / Mean / Max, mode Mixed-Model (`Peak` & variante), verrouillage `Fixed`, Water Spider off-cycle, auto-équilibrage RPW, Split 2 opérateurs, carte Shojinka multi-scénarios |
-| **UC07** | PERT/CPM Précédence, SWCT Temps Bloqué, Mini-VSM Overflow & WIP PDCA | 15 | 5 375 | Liaison prédécesseurs PERT, détection chemin critique + violation Yamazumi, SWCT temps d'attente opérateur/machine, débordement tampon VSM → création PDCA WIP |
-| **UC08** | Ergonomie REBA/RULA, + PDCA Ergo, Capture SOP, Floutage Privé & Gouvernance TWI | 15 | 5 926 | Scoring REBA/RULA par segment, création carte PDCA ergonomie, capture vignette SOP + floutage irréversible côté client (`privacyBlur`), mode SWS & gouvernance révision |
-| **UC09** | Capacité Multi-Équipes (`1×8`..`3×8`) & Hub Financier Master `3. PDCA` | 15 | 6 467 | Modulation Yamazumi par poste/équipe, action capacité → `3. PDCA`, agrégation multi-sources sans double comptage, calcul CapEx & Payback (mois), bascule `Sim` |
-| **UC10** | Import Matrice CSV, Audit Binaire Excel `12` Feuilles, Study Diff, Dark Mode, A3 & `16` Vues | 16 | 8 476 | Import matrice opérations, vérification binaire `.xlsx` (`12` onglets exacts), Study Diff T0 vs T1 (`8` KPI), bascules unités, thème Dark, mode Présentation A3, audit responsive `16` vues |
+| **UC01** | Full Video Time Study (WebM synthétique réel, Auto-Chain, Muda, Undo/Redo, Persistance) | 16 | 8 827 | Upload WebM, 3 layouts Phase 1, `Enter` Auto-Chain, tag Muda 0,1s, split/liaison segment, PiP Gantt, export `.timestudy.json`, reload IndexedDB |
+| **UC02** | Standalone Live Stopwatch (`0` vidéo) & Live Multi-Track Gantt restauré | 16 | 7 591 | 0 vidéo chargée, ajout d'opérations inline, 4 tours Auto-Chain, rendu immédiat `.tl-bar` dans `#live-timeline-wrap`, groupement Opérateur/Station, Follow Playhead + zoom, 2e session + Reset Clock |
+| **UC03** | Shopfloor Layout (`1. Mesure`) → Spaghetti A* (`2. Analyse`) → PDCA ROI | 16 | 5 533 | Grille `24m × 14m`, ajout station/racks/obstacle central, `accessSide`, auto-layout, A* > Ligne droite, SVG lecture seule en Analyse, action corridor → `3. PDCA` avec temps de marche réaliste |
+| **UC04** | Capture SMED unifiée (Vidéo + Live) → Analyse SMED → 100 % des gains dans `3. PDCA` | 16 | 6 308 | Saisie SMED sous Vidéo (`#view-phase1`) + Chrono Live (`#live-capture-scope`), absence de `#roi-card` locale dans SMED, Externalisation IED→OED, Pit-Crew Equipe 2, Streamline -25 %, EPEI, contrôle bidirectionnel dans `3. PDCA` |
+| **UC05** | Variations & Mudas, Presets Méthodologie, Basic MOST, Student N/Req & Pareto | 16 | 6 550 | Rating 110 % / PFD +12 %, Basic MOST (`TMU`), exclusion d'observation aberrante, calcul `N/Req` Student, simulation Muda global + création PDCA |
+| **UC06** | Équilibrage Yamazumi (Métriques, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka) | 17 | 7 417 | Bascule LRT / Mean / Max, mode Mixed-Model (`Peak` & variante), verrouillage `Fixed`, Water Spider off-cycle, auto-équilibrage RPW, Split 2 opérateurs, carte Shojinka multi-scénarios |
+| **UC07** | PERT/CPM Précédence, SWCT Temps Bloqué, Mini-VSM Overflow & WIP PDCA | 15 | 5 614 | Liaison prédécesseurs PERT, détection chemin critique + violation Yamazumi, SWCT temps d'attente opérateur/machine, débordement tampon VSM → création PDCA WIP |
+| **UC08** | Ergonomie REBA/RULA, + PDCA Ergo, Capture SOP, Floutage Privé & Gouvernance TWI | 15 | 7 179 | Scoring REBA/RULA par segment, création carte PDCA ergonomie, capture vignette SOP + floutage irréversible côté client (`privacyBlur`), mode SWS & gouvernance révision |
+| **UC09** | Capacité Multi-Équipes (`1×8`..`3×8`) & Hub Financier Master `3. PDCA` | 15 | 7 613 | Modulation Yamazumi par poste/équipe, action capacité → `3. PDCA`, agrégation multi-sources sans double comptage, calcul CapEx & Payback (mois), bascule `Sim` |
+| **UC10** | Import Matrice CSV, Audit Binaire Excel `12` Feuilles, Study Diff, Dark Mode, A3 & `16` Vues | 16 | 9 139 | Import matrice opérations, vérification binaire `.xlsx` (`12` onglets exacts), Study Diff T0 vs T1 (`8` KPI), bascules unités, thème Dark, mode Présentation A3, audit responsive `16` vues |
 
 ---
 
@@ -72,7 +72,7 @@ Résultats exécutés dans Chromium Headless (`1440×900`) — `0` erreur consol
 
 ### 4.1 Paramètres du Scénario Industriel
 
-Le scénario reproduit une ligne d'assemblage automobile de modules batterie 400V structurée sur **3 postes** (`ST1 Pré-assemblage Cellules`, `ST2 Soudage Laser Busbar`, `ST3 Test HV & Étanchéité`), **3 opérateurs** (`OP1`–`OP3`), **2 zones logistiques** (`Rack Cellules A1`, `Magasin Busbars`), un **obstacle physique** (`Pilier + Armoire TGBT` au centre de l'allée) et **19 opérations** :
+Le scénario reproduit une ligne d'assemblage automobile de modules batterie 400V structurée sur **3 postes** (`ST1 Pré-assemblage Cellules`, `ST2 Soudage Laser Busbar`, `ST3 Test HV & Étanchéité`), **3 opérateurs** (`OP1`–`OP3`), **2 zones logistiques** (`Rack Cellules A1`, `Magasin Busbars`), un **obstacle physique** (`Pilier + Armoire TGBT` au centre de l'allée) et **19 opérations** (également embarqué directement dans l'application en **Demo B** via `#btn-load-demo-b` et [`src/data/demoEvPack.ts`](../src/data/demoEvPack.ts) pour exploration immédiate sans ressaisie) :
 - **12 opérations cycliques** (`VA`, `NNVA`, `MUDA`, `MACHINE` dont opération masquée `o8` pendant le soudage laser `o7`) sur **5 cycles** avec variante `60 kWh` (`65 %`) / `82 kWh` (`35 %`) et dérive `MUDA` sur le cycle 4 (`+14 s`).
 - **2 tâches hors-cycle périodiques** (`off1`, `off2`) transférables vers un Water Spider.
 - **5 tâches SMED** (`sm1`..`sm5`, `920,0 s` séquentielles au total) mêlant **chronométrages réels Vidéo (`sm1 = 220 s`) & Live (`sm2 = 185 s`, `sm3 = 135 s`)** et **estimations initiales** (`sm4 = 210 s`, `sm5 = 170 s`).
@@ -121,7 +121,7 @@ L'audit automatisé parcourt les **16 vues × 2 thèmes (Light & Dark) = 32 bala
 ### 6.2 Stress Test Performance (`100` Opérations / `1 500` Observations)
 
 Latence réelle de commutation de vue mesurée avec **100 opérations** et **1 500 observations** dans Chromium :
-- `spaghetti`: **69 ms** · `gantt`: **174 ms** · `pdca`: **263 ms** · `yamazumi`: **268 ms** · `overview`: **310 ms** · `smed`: **318 ms** · `variations`: **735 ms** · `pert`: **736 ms** (max = **736 ms**, sous le budget critique de `2 500 ms`).
+- `spaghetti`: **87 ms** · `gantt`: **141 ms** · `yamazumi`: **307 ms** · `pdca`: **331 ms** · `overview`: **338 ms** · `smed`: **340 ms** · `variations`: **756 ms** · `pert`: **818 ms** (max = **818 ms**, sous le budget critique de `2 500 ms`).
 
 ### 6.3 Adversarial Security, Chaos Monkey & Privacy
 

@@ -546,4 +546,36 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     const hasSnap = store.state.project.operations.some(o => Boolean(o.sop?.snapshotDataUrl));
     expect(hasSnap).toBe(true);
   });
+
+  it('loads Demo B (EV-Pack 400V Lyon-Vénissieux) via #btn-load-demo-b across Live SMED, Simulation, and 3. PDCA Hub, then switches back to Demo A', async () => {
+    const { store, container } = mountApp();
+    await act(async () => {
+      fireEvent.click(container.querySelector('#btn-load-demo-b')!);
+    });
+    expect(store.state.project.id).toBe('demo-ev-pack-400v');
+    expect(store.state.project.operations).toHaveLength(19);
+    expect(store.state.project.kaizen.active).toBe(false);
+
+    // Pre-recorded Live SMED session opens directly with 2 measured laps
+    fireEvent.click(container.querySelector('#nav-live')!);
+    expect(container.querySelector('#view-live')).not.toBeNull();
+    expect(container.querySelectorAll('[data-live-lap]').length).toBe(2);
+
+    // Master 3. PDCA Hub consolidates 11 active cards and 78,033 EUR/yr ROI
+    fireEvent.click(container.querySelector('#nav-pdca')!);
+    expect(container.querySelector('#table-pdca-consolidation')).not.toBeNull();
+    expect(container.querySelectorAll('[data-pdca-card]').length).toBe(11);
+    expect(container.querySelector('#kpi-pdca-roi-annual')?.textContent).toContain('78,033 EUR/yr');
+
+    // Activating Simulation switches Yamazumi to Takt-compliant Future State
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+
+    // Switching back to Demo A preserves exact Demo A baseline
+    await act(async () => {
+      fireEvent.click(container.querySelector('#btn-load-demo')!);
+    });
+    expect(store.state.project.id).toBe('demo-line-a');
+  });
 });

@@ -51,9 +51,10 @@ export function Sidebar() {
             {ui.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
-        <div className="row label wrap">
+        <div className="row label wrap" style={{ gap: 4 }}>
           <button className="btn sm" id="btn-new-project" onClick={() => { const n = prompt('Name of the new study', 'New Study'); if (n !== null) void store.newProject(n); }}>＋ New</button>
-          <button className="btn sm" id="btn-load-demo" onClick={() => void store.loadDemo()}>Demo</button>
+          <button className="btn sm" id="btn-load-demo" title="Load Demo A — Assembly Line A (15 cycles)" onClick={() => void store.loadDemo('a')}>Demo A</button>
+          <button className="btn sm" id="btn-load-demo-b" title="Load Demo B — Ligne EV-Pack Module 400V (Usine Lyon-Vénissieux)" onClick={() => void store.loadDemo('b')}>Demo B</button>
           <button className="btn sm danger" title="Delete this study from the browser" aria-label="Delete study" onClick={() => { if (confirm(`Delete study "${project.name}" from this browser? (files in the autosave folder are kept)`)) void store.deleteProject(project.id); }}><Icon name="trash" size={13} /></button>
         </div>
         <button className="nav-item" id="btn-autosave" title={asLabel} onClick={() => {

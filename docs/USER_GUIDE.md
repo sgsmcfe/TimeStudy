@@ -6,8 +6,10 @@ This guide walks you through conducting a complete Lean time study (`v1.2.0`)—
 
 ## 1. Getting Started & Local Privacy
 
-### Built-In Demo Project
-On first launch, TimeStudy loads **Demo · Assembly Line A** (3 operators, 4 stations, 11 cyclic operations, 3 off-cycle tasks, 15 cycles, 3 WIP buffers, and a shop-floor layout with a conveyor obstacle) paired with a synthetic animated video. Explore any view immediately or click **Demo** in the bottom-left sidebar at any time to reload it.
+### Built-In Demo Projects (`Demo A` & `Demo B`)
+On first launch, TimeStudy loads **Demo A · Assembly Line A** (3 operators, 4 stations, 11 cyclic operations, 3 off-cycle tasks, 15 cycles, 3 WIP buffers, and a shop-floor layout with a conveyor obstacle) paired with a synthetic animated video, while also pre-seeding **Demo B · EV-Pack Module 400V — Usine Lyon-Vénissieux** in your project selector.
+- Click **Demo A** in the bottom-left sidebar (`#btn-load-demo`) to reset/load the default assembly line study.
+- Click **Demo B** in the bottom-left sidebar (`#btn-load-demo-b`) to load the industrial EV-Pack 400V automotive study: 3 stations (including a `Fixed` Class-4 laser monument with a masked operator step), 3 operators, 2 logistics areas with a central `Pilier + Armoire TGBT` A* obstacle, 19 operations (PERT & REBA/TWI SOP), 63 observations across 5 cycles plus both Video & Live SMED sessions, `60 kWh / 82 kWh` Mixed-Model variants, overflowing WIP buffer, `2×8` calculated Takt (`192.86 s`), and a complete **11-card PDCA portfolio (`78,033 EUR/yr` ROI)** ready to explore in Measured Baseline mode (`Sim` toggles directly to the balanced `180.3 s` Future State).
 
 ### Local Folder Autosave (Recommended in Chrome / Edge)
 1. Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Study Diff**).

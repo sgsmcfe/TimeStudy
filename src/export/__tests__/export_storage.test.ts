@@ -2,9 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import { buildStudyWorkbook, workbookToBuffer, SHEET_NAMES, safeFileName } from '../excelExport';
-import { buildDemoProject } from '../../data/demoProject';
+import { buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { emptyProject } from '../../data/defaults';
 import { MemoryKV, ProjectStore, FolderAutosaver, projectFileName, serializeProject, importProjectText } from '../../storage/persistence';
+import { StudyStore } from '../../state/StudyStore';
 
 describe('excel export', () => {
   it('produces 10 sheets that round-trip through SheetJS (demo)', () => {
@@ -77,5 +78,26 @@ describe('persistence', () => {
     expect(a.status).toBe('saved');
     fail = true; a.schedule(p); await a.flush();
     expect(a.status).toBe('needs_permission');
+  });
+
+  it('preserves concurrent UI view changes during async StudyStore.flushSave() and exports Demo B workbook', async () => {
+    const wbB = XLSX.read(workbookToBuffer(buildStudyWorkbook(buildDemoProjectB())), { type: 'array' });
+    expect(wbB.SheetNames).toEqual([...SHEET_NAMES]);
+
+    const baseKv = new MemoryKV();
+    const slowKv = {
+      get: async <T>(k: string) => { await new Promise(r => setTimeout(r, 15)); return baseKv.get<T>(k); },
+      set: (k: string, v: unknown) => baseKv.set(k, v),
+      del: (k: string) => baseKv.del(k),
+      keys: () => baseKv.keys(),
+    };
+    const store = new StudyStore(new ProjectStore(slowKv));
+    await store.init();
+    const saving = store.flushSave();
+    await new Promise(r => setTimeout(r, 5));
+    store.setView('layout');
+    await saving;
+    expect(store.state.ui.view).toBe('layout');
+    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-ev-pack-400v');
   });
 });

@@ -20,7 +20,8 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server did not start within ${timeoutMs}ms`);
 }
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+const viteBin = path.resolve('node_modules/.bin/vite');
+const server = spawn(viteBin, ['preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
   stdio: 'ignore',
 });
 
@@ -43,6 +44,7 @@ try {
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForSelector('#phase1');
   await page.waitForSelector('#synthetic-stage');
+  await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
 
   // 1. Phase 1 screenshot & layouts
   await page.screenshot({ path: path.join(SHOTS, '01-phase1.png') });
@@ -216,6 +218,17 @@ try {
   if (liveBars < 1) throw new Error('Expected Live Multi-Track Gantt (#live-timeline-wrap) to render at least 1 .tl-bar');
   await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
+
+  // 9c. Built-in Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) -> Master 3. PDCA ROI check
+  await page.click('#btn-load-demo-b');
+  await page.waitForSelector('#phase1');
+  await page.click('#nav-pdca');
+  await page.waitForSelector('#view-pdca');
+  const demoBRoi = await page.textContent('#kpi-pdca-roi-annual');
+  if (!demoBRoi || !demoBRoi.includes('78,033')) throw new Error(`Expected Demo B ROI 78,033 EUR/yr, got ${demoBRoi}`);
+  await page.screenshot({ path: path.join(SHOTS, '16-demo-b-ev-pack.png') });
+  await page.click('#btn-load-demo');
+  await page.waitForSelector('#phase1');
 
   // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views
   await page.setViewportSize({ width: 1280, height: 720 });

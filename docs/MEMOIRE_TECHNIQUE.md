@@ -407,18 +407,18 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 151 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 154 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).
    - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).
    - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 à 8 KPIs (`ergonomics_diff.test.ts`).
    - Spaghetti A\*, Mini-VSM (`vsmEffect` PDCA) & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
-   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, SOP, REBA) (`export_storage.test.ts`, `matrixImport.test.ts`).
+   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, SOP, REBA, chargement **Demo A / Demo B**) (`export_storage.test.ts`, `matrixImport.test.ts`).
 2. **Tests Métamorphiques (`metamorphic.test.ts`), Monte Carlo & Stress (`robustness.test.ts`, `audit_simulations.test.ts`)** :
    - Relations métamorphiques (`MR1`–`MR5`) + **1 000 usines aléatoires (`robustness.test.ts`)** testant **tous les moteurs** : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
    - **Torture test JSON corrompu** : boucles PERT `A ↔ B`, valeurs négatives/`NaN`/`Infinity`, références fantômes.
 3. **Validation Navigateur Réel E2E, 10 Use Cases & Crash-Test Industriel IHM (`e2e-verify.mjs`, `e2e-scenarios.mjs`, `e2e-hmi-crash-test.mjs`)** :
    - **Smoke E2E 16 vues** (`npm run test:e2e`) : 0 erreur console/page et export `.xlsx` 12 feuilles vérifié.
    - **Simulation Intégrale 10 Use Cases / 158 étapes / 158 captures** (`npm run test:e2e:scenarios`) : WebM réel, Live Stopwatch autonome (0 vidéo) + Live Gantt, Layout → Spaghetti A\*, SMED Vidéo+Live → Hub Master `3. PDCA`, Mixed-Model/RPW, PERT/VSM, REBA/SOP Privacy Blur, Capacité, Diff & persistance IndexedDB (`0` requête réseau externe).
-   - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 736 ms`) et Chaos Monkey `80` actions.
+   - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 818 ms`) et Chaos Monkey `80` actions.

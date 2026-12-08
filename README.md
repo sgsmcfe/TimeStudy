@@ -46,7 +46,7 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
   - **Non-blocking rapid capture**: Click any operation lane (or press `1`–`9`) to start/stop while playing, with optional **Auto-Chain** (scoped per operator) and **Auto-Pause on Stop**.
   - **One-piece, Batch, Interrupted & Off-cycle work**: Automatic unit-time normalization (`raw / batchSize`), merged interrupted work segments (`segmentGroupId`), explicit Muda durations, 3 off-cycle frequency modes (`every X pieces`, `per time interval`, `per changeover`), plus CSV / Excel matrix bulk import.
   - **Multi-track timeline**: Group by Operation, Operator, or Station; automatic sub-lanes for overlapping observations; drag bar edges to fine-tune timestamps; 200-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
-  - **Built-in Demo Project**: Realistic 15-cycle assembly study with a synthetic animated shop-floor video so every feature works immediately without uploading a file.
+  - **Built-in Demo Projects (`Demo A` & `Demo B`)**: Realistic 15-cycle assembly line (**Demo A**) and full industrial automotive line **EV-Pack Module 400V — Usine Lyon-Vénissieux** (**Demo B**, 19 operations, Video & Live SMED, Mixed-Model 60/82 kWh, A* obstacle, REBA/TWI SOP, and 11-card Master PDCA portfolio) switchable in 1 click from the sidebar with synthetic animated shop-floor video.
 - **Live Stopwatch — Standalone Gemba Mode (`#view-live`)**:
   - **100% decoupled from Video Mode**: Runs on an empty study with **zero video files** using multiple dedicated Live sessions (`isLiveStopwatch`), a clean real-time chronometer stage, explicit `Video Mode` / `Live Mode` switcher, and **unified Focus (`All` · `Time Study` · `SMED`)**.
   - **Tactile Gemba Operation Pad & Restored Live Multi-Track Gantt**: Tap `>=44 px` operation cards (`Enter` / `S` / `1–9` / `/`), add steps inline without leaving Live mode, watch live Student-t `N / N_req` adequacy pills, tag Mudas/notes in the **Lap Feed**, and inspect laps live on the **synchronized bottom Multi-Track Gantt (`#live-timeline-wrap`)** with group-by, Follow Playhead, and zoom slider.
@@ -102,11 +102,11 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `151` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `154` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 151 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 154 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build
