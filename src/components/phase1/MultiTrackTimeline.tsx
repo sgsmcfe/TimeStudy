@@ -26,7 +26,7 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   if (!open) return <button type="button" className="chip" id={id} title={title} onClick={() => setOpen(true)}>＋</button>;
   const commit = () => { if (val.trim()) onAdd(val.trim()); setVal(''); setOpen(false); };
   return (
-    <input type="text" autoFocus id={`${id}-input`} value={val} placeholder={placeholder} style={{ width: 110, padding: '2px 6px', fontSize: 12 }}
+    <input type="text" autoFocus id={`${id}-input`} value={val} placeholder={placeholder} style={{ width: 110, padding: '2px 6px', fontSize: 10 }}
       onChange={e => setVal(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { setVal(''); setOpen(false); } }}
       onBlur={() => { if (val.trim()) commit(); else setOpen(false); }} />
@@ -176,7 +176,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             <div className="tl-label" style={{ width: LABEL_W, flex: 'none', background: 'var(--panel-2)' }}><b className="small">{ui.groupBy === 'operation' ? 'Operation' : ui.groupBy === 'operator' ? 'Operator' : 'Station'}</b></div>
             <div style={{ position: 'relative', width, cursor: 'pointer' }} onClick={e => seekAt(e.clientX, e.currentTarget)} id="tl-ruler">
               {Array.from({ length: Math.ceil(duration / tickStep(zoom)) + 1 }, (_, i) => i * tickStep(zoom)).map(t => (
-                <span key={t} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{timecode(t).replace(/\.\d$/, '')}</span>
+                <span key={t} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 8 }}>{timecode(t).replace(/\.\d$/, '')}</span>
               ))}
               <div className="playhead" style={{ left: m.time * zoom }} />
             </div>
