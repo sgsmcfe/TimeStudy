@@ -6,7 +6,7 @@ import { Icon } from '../Icons';
 import { timecode } from '../../engine/timeFormat';
 import type { Observation } from '../../types/domain';
 
-const LABEL_W = 410; const ROW_H = 22; const LANE_PAD = 4;
+const LABEL_W = 410; const ROW_H = 33; const LANE_PAD = 4;
 
 interface Lane { key: string; label: string; color: string; opId?: string; obs: (Observation & { row: number })[]; rows: number; }
 
