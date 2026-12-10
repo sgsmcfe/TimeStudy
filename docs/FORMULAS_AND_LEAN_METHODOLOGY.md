@@ -110,6 +110,10 @@ Raw off-cycle duration $D$ uses `frequencyConfig.manualDurationSec` when $> 0$, 
 
 ---
 
+### 5.x Occasional machine masking (`resolveOpMasking`)
+With ratio r = 1/K (or `maskedFrequencyRatio`, or a Kaizen `maskedOverrides` value in simulation): parallel ask = base·r is absorbed by the machine time; sequential load = base·(1−r) + max(0, base·r − machine time). Observations flagged `maskedOnce` are excluded from operator busy time in the Gantt.
+
+
 ## 6. PERT / CPM Network & Dual Gantt / SWCT (`pert.ts`, `gantt.ts`)
 
 - **PERT/CPM**: Kahn topological sort over `predecessorIds` (cycle prevention via `wouldCreateCycle`):

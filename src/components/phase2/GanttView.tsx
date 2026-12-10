@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
+import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
 import { Icon } from '../Icons';
 import { GanttChart, type GLane } from './charts';
 import { observedGantt, standardGantt, type GanttGroup } from '../../engine/gantt';
@@ -12,28 +12,39 @@ export function GanttView() {
   const [group, setGroup] = useState<GanttGroup>('operator');
   const [swGroup, setSwGroup] = useState<'operator' | 'station'>('operator');
   const [selectedVideoId, setVideoId] = useState(ui.activeVideoId || project.videos[0]?.id || '');
+  const [showEmpty, setShowEmpty] = useState(true);
   useEffect(() => {
-    if (ui.activeVideoId && project.videos.some(v => v.id === ui.activeVideoId)) {
+    if (selectedVideoId !== '__all' && ui.activeVideoId && project.videos.some(v => v.id === ui.activeVideoId)) {
       setVideoId(ui.activeVideoId);
     }
-  }, [ui.activeVideoId, project.videos]);
-  const videoId = project.videos.some(v => v.id === selectedVideoId) ? selectedVideoId : (ui.activeVideoId || project.videos[0]?.id || '');
+  }, [ui.activeVideoId, project.videos, selectedVideoId]);
+  const videoId = selectedVideoId === '__all' || project.videos.some(v => v.id === selectedVideoId)
+    ? selectedVideoId
+    : (ui.activeVideoId || project.videos[0]?.id || '');
   const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
 
   const sim = project.kaizen.active;
-  const obsLanes = useMemo(() => observedGantt(project, { videoId, group }), [project, videoId, group]);
+  const obsLanes = useMemo(() => observedGantt(project, { videoId, group, includeEmpty: showEmpty }), [project, videoId, group, showEmpty]);
   const sw = useMemo(() => standardGantt(project, swGroup, a, { future: sim }), [project, swGroup, a, sim]);
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
   const from = Math.min(win.from, Math.max(0, maxT - 5)); const to = Math.min(maxT, from + Math.max(5, win.len));
   const lanesA: GLane[] = obsLanes.map(l => {
     const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
     return {
-      key: l.key, label: l.label, rows: l.rows, suffix: `${util.toFixed(0)}% busy`,
-      bars: l.items.map(i => ({ id: i.id, start: i.start, end: i.end, row: i.row, label: opName(i.operationId), dashed: i.machine,
+      key: l.key, label: l.label, rows: l.rows, suffix: l.untimed ? '0 obs (untimed)' : `${util.toFixed(0)}% busy`,
+      bars: l.items.map(i => ({
+        id: i.id, start: i.start, end: i.end, row: i.row,
+        label: `${opName(i.operationId)}${i.masked ? ' (masked once)' : ''}`,
+        dashed: i.machine || i.masked,
         color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
-        onClick: () => store.setPip({ videoId, startSec: i.start, endSec: i.end, obsId: i.id }) })),
+        onClick: () => {
+          const obs = project.observations.find(o => o.id === i.id);
+          const vId = obs?.videoId ?? (videoId === '__all' ? project.videos[0]?.id ?? '' : videoId);
+          store.setPip({ videoId: vId, startSec: obs?.startSec ?? i.start, endSec: obs?.endSec ?? i.end, obsId: i.id });
+        },
+      })),
     };
   });
   const lanesB: GLane[] = sw.lanes.map(l => ({
@@ -50,7 +61,7 @@ export function GanttView() {
         }
         list.push({
           start: i.start, end: i.end,
-          label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [WIP: ${i.decoupledByBuffer}]` : ''}`,
+          label: `${opName(i.operationId)}${i.labelSuffix ? ` (${i.labelSuffix})` : i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [WIP: ${i.decoupledByBuffer}]` : ''}`,
           color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked,
         });
         return list;
@@ -70,10 +81,12 @@ export function GanttView() {
         <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : 'No wait'} />
       </div>
       <Card title="A · Observed Gantt (Video / Live timestamp)" actions={<div className="row wrap">
-        <select id="sel-gantt-video" aria-label="Video or Live session" value={videoId} onChange={e => { setVideoId(e.target.value); store.setActive({ activeVideoId: e.target.value }); }}>
+        <select id="sel-gantt-video" aria-label="Video or Live session" value={videoId} onChange={e => { setVideoId(e.target.value); if (e.target.value !== '__all') store.setActive({ activeVideoId: e.target.value }); }}>
+          <option value="__all">📚 All videos &amp; sessions ({project.videos.length})</option>
           {project.videos.map(v => <option key={v.id} value={v.id}>{v.isLiveStopwatch ? `⏱ ${v.name}` : `🎬 ${v.name}`}</option>)}
         </select>
-        <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'combined', l: 'Operator@Station' }]} />
+        <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'operation', l: 'All Operations' }, { v: 'combined', l: 'Operator@Station' }]} />
+        <Check id="chk-gantt-empty" checked={showEmpty} onChange={setShowEmpty} label="Show untimed" />
         <NumField label="From (s)" min={0} value={win.from} onChange={v => setWin({ ...win, from: v })} width={70} />
         <NumField label="Window (s)" min={5} value={win.len} onChange={v => setWin({ ...win, len: v })} width={70} />
         <button className="btn sm" onClick={() => setWin({ from: 0, len: maxT })}>Full</button>

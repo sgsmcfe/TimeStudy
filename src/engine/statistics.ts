@@ -173,11 +173,13 @@ export function detectOutlierIndices(unitTimes: number[]): Set<number> {
   return out;
 }
 
-export interface ObsStat { id: string; unitSec: number; rawSec: number; delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[]; operatorId: string; startSec: number; videoId: string; }
+export interface DeclaredMudaPreset { key: string; mudaTagId: string; tagName: string; color: string; note: string; durationSec?: number; count: number; }
+export interface ObsStat { id: string; unitSec: number; rawSec: number; delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[]; operatorId: string; startSec: number; videoId: string; maskedOnce?: boolean; }
 export interface OpStats {
   operationId: string; n: number; lrt: number; anchor: number; clusterSize: number; lowRepeatability: boolean; manualOverride: boolean;
   mean: number; median: number; min: number; max: number; std: number; cv: number; meanExcess: number; maxSpread: number;
   requiredN: number; achievedErrorPct: number; sampleSufficient: boolean; outlierIds: string[];
+  maskedObsCount: number;
   obs: ObsStat[];
 }
 export interface OffCycleStats { operationId: string; rawSec: number; unitSec: number; source: 'manual' | 'video' | 'none'; n: number; occurrencesPerPiece: number; }
@@ -224,13 +226,17 @@ export function analyze(project: Project): Analysis {
           }
         }
       }
-      const notes = segs.map(x => x.kaizenNote.trim()).filter(Boolean);
+      const notes = segs.map(x => (x.kaizenNote ?? "").trim()).filter(Boolean);
+      const maskedOnce = segs.some(x => x.maskedOnce);
+      const maskedByMachineOpId = segs.find(x => x.maskedByMachineOpId)?.maskedByMachineOpId;
       out.push({
         ...first,
         endSec: first.startSec + totalRaw,
         batchSize,
         mudaTagIds,
         ...(mudaDurations ? { mudaDurations } : {}),
+        ...(maskedOnce ? { maskedOnce: true } : {}),
+        ...(maskedByMachineOpId ? { maskedByMachineOpId } : {}),
         kaizenNote: notes.join(' · '),
       });
     }
@@ -292,7 +298,7 @@ export function analyze(project: Project): Analysis {
       if (unexplained) unexplainedCount++;
       const obsLost = Math.max(delta, sumExplicit);
       if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
-      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, outlier: isOutlier, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId };
+      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, outlier: isOutlier, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId, ...(o.maskedOnce || o.maskedByMachineOpId ? { maskedOnce: true } : {}) };
     });
     const m = unitTimes.length ? mean(unitTimes) : lrt;
     const med = unitTimes.length ? median(unitTimes) : lrt;
@@ -307,6 +313,7 @@ export function analyze(project: Project): Analysis {
       meanExcess: unitTimes.length ? mean(stats.map(s => s.delta)) : 0,
       maxSpread: unitTimes.length ? Math.max(0, Math.max(...unitTimes) - lrt) : 0,
       requiredN: adeq.requiredN, achievedErrorPct: adeq.achievedErrorPct, sampleSufficient: adeq.sampleSufficient, outlierIds,
+      maskedObsCount: stats.filter(s => s.maskedOnce).length,
       obs: stats,
     };
     if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: ops[op.id]!.meanExcess });
@@ -319,6 +326,28 @@ export function analyze(project: Project): Analysis {
   const pareto: ParetoRow[] = rows.map(r => { cum += r.lostSec; return { ...r, pct: sum > 0 ? (r.lostSec / sum) * 100 : 0, cumPct: sum > 0 ? (cum / sum) * 100 : 0 }; });
   kaizen.sort((a, b) => b.lostSec - a.lostSec);
   return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen };
+}
+
+/** Build intra-study list of previously declared Mudas (tag + cause/note + optional duration) for 1-click reuse. */
+export function getDeclaredMudaPresets(project: Project): DeclaredMudaPreset[] {
+  const map = new Map<string, DeclaredMudaPreset>();
+  for (const o of project.observations) {
+    if (!o.mudaTagIds.length) continue;
+    const note = (o.kaizenNote ?? "").trim();
+    for (const mid of o.mudaTagIds) {
+      const tag = project.mudaTags.find(t => t.id === mid);
+      const rawDur = o.mudaDurations?.[mid];
+      const d = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 10) / 10 : undefined;
+      const key = `${mid}|${note.toLowerCase()}|${d ?? ''}`;
+      const existing = map.get(key);
+      if (existing) { existing.count += 1; continue; }
+      map.set(key, {
+        key, mudaTagId: mid, tagName: tag?.name ?? mid, color: tag?.color ?? '#f43f5e',
+        note, ...(d !== undefined ? { durationSec: d } : {}), count: 1,
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.tagName.localeCompare(b.tagName) || a.note.localeCompare(b.note));
 }
 
 /** Most frequent value of a list; ties broken by first occurrence order in `prefer` then list order. */

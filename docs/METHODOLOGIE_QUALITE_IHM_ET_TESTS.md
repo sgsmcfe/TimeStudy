@@ -41,7 +41,7 @@ Ce document formalise l'architecture de vérification multicouche et les critèr
 | Couche | Commande CLI | Script / Suite | Couverture vérifiée |
 |---|---|---|---|
 | **1. Typage strict** | `npm run typecheck` | `tsc --noEmit` (`noUncheckedIndexedAccess: true`) | 0 erreur de typage sur tout `src/` |
-| **2. Unitaires, Métamorphiques & Monte Carlo** | `npm run test` | Vitest (`14` fichiers, `154` tests dont `robustness.test.ts` + `metamorphic.test.ts` + `workflows.test.tsx`) | Formules statistiques, Yamazumi, SMED, PDCA Hub, PERT, Spaghetti A*, VSM, REBA/RULA, Diff, XLSX, Demo A/B, workflows UI |
+| **2. Unitaires, Métamorphiques & Monte Carlo** | `npm run test` | Vitest (`14` fichiers, `157` tests dont `robustness.test.ts` + `metamorphic.test.ts` + `workflows.test.tsx`) | Formules statistiques, Yamazumi, SMED, PDCA Hub, PERT, Spaghetti A*, VSM, REBA/RULA, Diff, XLSX, Demo A/B, workflows UI |
 | **3. Build Production** | `npm run build` | `vite build` | Bundle client ES/CSS sans erreur (`dist/`) |
 | **4. Smoke E2E 16 Vues** | `npm run test:e2e` | [`scripts/e2e-verify.mjs`](../scripts/e2e-verify.mjs) | Parcours critique des 16 vues, intégration Layout→Spaghetti, SMED→PDCA, Live Gantt, export XLSX 12 feuilles |
 | **5. Simulation Intégrale 10 Use Cases** | `npm run test:e2e:scenarios` | [`scripts/e2e-scenarios.mjs`](../scripts/e2e-scenarios.mjs) | **10 scénarios E2E / 158 étapes / 158 captures écran**, persistance IndexedDB après rechargement, 0 erreur |

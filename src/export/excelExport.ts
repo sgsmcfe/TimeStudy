@@ -85,20 +85,20 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   ];
   XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
 
-  const raw: Row[] = [['ID', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle']];
+  const raw: Row[] = [['ID', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle', 'Masked Once']];
   for (const o of project.observations) {
     raw.push([o.id, project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
-      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations), o.kaizenNote, o.excluded, o.cycleIndex ?? '']);
+      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations), o.kaizenNote, o.excluded, o.cycleIndex ?? '', Boolean(o.maskedOnce || o.maskedByMachineOpId)]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 
-  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT', 'Required N', 'Margin ±%', 'Sample Sufficient', 'Outliers', 'Rating %', 'PFD %']];
+  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT', 'Required N', 'Margin ±%', 'Sample Sufficient', 'Outliers', 'Rating %', 'PFD %', 'Masked Obs']];
   for (const op of [...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder)) {
     const s = a.ops[op.id];
     const rating = op.category === 'MACHINE' ? 100 : (op.ratingPctOverride ?? meth.performanceRatingPct);
     const pfd = op.category === 'MACHINE' ? 0 : (op.pfdPctOverride ?? meth.pfdAllowancePct);
-    if (!s) { stats.push([op.name, op.scope, op.category, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, 0, false, 0, rating, pfd]); continue; }
-    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride, s.requiredN, r(s.achievedErrorPct), s.sampleSufficient, s.outlierIds.length, rating, pfd]);
+    if (!s) { stats.push([op.name, op.scope, op.category, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, 0, false, 0, rating, pfd, 0]); continue; }
+    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride, s.requiredN, r(s.achievedErrorPct), s.sampleSufficient, s.outlierIds.length, rating, pfd, s.maskedObsCount]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(stats), SHEET_NAMES[2]);
 

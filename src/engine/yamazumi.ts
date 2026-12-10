@@ -166,6 +166,19 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
   return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec, afterBase, afterVariation, afterSec, gainSec: Math.max(0, beforeSec - afterSec) };
 }
 
+export function resolveOpMasking(project: Project, op: Operation, future: boolean): { machineOpId: string; ratio: number; everyK?: number } | undefined {
+  if (op.scope !== 'cyclic' || op.category === 'MACHINE') return undefined;
+  if (future && project.kaizen.maskedOverrides && op.id in project.kaizen.maskedOverrides) {
+    const ov = project.kaizen.maskedOverrides[op.id];
+    if (!ov) return undefined;
+    return { machineOpId: ov.machineOpId, ratio: clamp(ov.ratio, 0, 1), ...(ov.everyK ? { everyK: ov.everyK } : {}) };
+  }
+  if (!op.maskedByMachineOpId) return undefined;
+  const ratio = op.maskedFrequencyRatio !== undefined ? clamp(op.maskedFrequencyRatio, 0, 1)
+    : op.maskedEveryK && op.maskedEveryK >= 1 ? 1 / op.maskedEveryK : 1;
+  return { machineOpId: op.maskedByMachineOpId, ratio, ...(op.maskedEveryK ? { everyK: op.maskedEveryK } : {}) };
+}
+
 function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: number, variation: number, label?: string, masked?: boolean, shared?: boolean) {
   bar.segments.push({ operationId: opId, category: cat, sec: base, ...(label ? { label } : {}), ...(masked ? { masked: true } : {}), ...(shared ? { shared: true } : {}) });
   if (masked) return; // Masked during machine time on same station: does not add to station cycle total
@@ -285,9 +298,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const effVar = rawVar * vm;
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
 
-    // Check masked-during-machine in Station view
-    const mInfo = opts.view === 'station' && !sc && op.maskedByMachineOpId ? machineTimeByOp.get(op.maskedByMachineOpId) : undefined;
-    const isMaskedOnStation = !!mInfo && mInfo.stationKey === key && showMachine;
+    // Check occasional or full masked-during-machine in Station view
+    const mCfg = opts.view === 'station' && !sc ? resolveOpMasking(project, op, !!k) : undefined;
+    const mInfo = mCfg ? machineTimeByOp.get(mCfg.machineOpId) : undefined;
+    const isMaskedOnStation = !!mCfg && mCfg.ratio > EPS && !!mInfo && mInfo.stationKey === key && showMachine;
 
     const split = splitsMap?.[op.id];
     if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
@@ -298,13 +312,17 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const bar2 = ensure(split.targetBar, labelFor(split.targetBar), kindFor(split.targetBar));
       addToBar(bar2, op.id, cat, effBase * f2, effVar * f2, split.part2Name || `${op.name} (2/2)`, false, isShared);
       addVariantLoad(split.targetBar, op.id, (rawBase + rawVar) * f2);
-    } else if (isMaskedOnStation && mInfo) {
-      const used = maskedUsedByMachine.get(op.maskedByMachineOpId!) ?? 0;
+    } else if (isMaskedOnStation && mInfo && mCfg) {
+      const ratio = clamp(mCfg.ratio, 0, 1);
+      const parallelAsk = effBase * ratio;
+      const seqBase = effBase * (1 - ratio);
+      const used = maskedUsedByMachine.get(mCfg.machineOpId) ?? 0;
       const free = Math.max(0, mInfo.sec - used);
-      const maskedPart = Math.min(effBase, free);
-      const overflowPart = Math.max(0, effBase - maskedPart);
-      maskedUsedByMachine.set(op.maskedByMachineOpId!, used + effBase);
-      if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (masked)`, true, isShared);
+      const maskedPart = Math.min(parallelAsk, free);
+      const overflowPart = seqBase + Math.max(0, parallelAsk - maskedPart);
+      maskedUsedByMachine.set(mCfg.machineOpId, used + parallelAsk);
+      const freqTag = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
+      if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (${freqTag})`, true, isShared);
       if (overflowPart > EPS || effVar > EPS) {
         addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false, isShared);
         addVariantLoad(key, op.id, overflowPart / Math.max(EPS, vm || 1) + rawVar);
@@ -745,5 +763,5 @@ export function moveOperation(k: KaizenState, operationId: string, barKey: strin
   return { ...k, active: true, moves: { ...k.moves, [operationId]: barKey } };
 }
 export function resetKaizen(): KaizenState {
-  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {} };
+  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, maskedOverrides: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {} };
 }

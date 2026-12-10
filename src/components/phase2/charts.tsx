@@ -133,7 +133,7 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar,
   lanes: GLane[]; from: number; to: number; fmt: (s: number) => string; refLine?: number; refLabel?: string;
   onMoveBar?: (barId: string, newStartSec: number) => void; id?: string;
 }) {
-  const W = 1000; const m = { l: 190, r: 70, t: 24, b: 28 }; const rowH = 20;
+  const W = 1000; const m = { l: 190, r: 96, t: 24, b: 28 }; const rowH = 20;
   const heights = lanes.map(l => Math.max(1, l.rows ?? 1) * rowH + 8);
   const H = m.t + m.b + heights.reduce((s, h) => s + h, 0);
   const span = Math.max(1e-6, to - from); const iw = W - m.l - m.r;

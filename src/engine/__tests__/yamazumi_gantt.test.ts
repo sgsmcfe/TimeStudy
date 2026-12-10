@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { computeYamazumi, computeOpKaizen, balanceSequence, generateStaffingScenarios, evaluateScenario, addWaterSpider, moveOperation, autoBalanceRpw, OFF_STATION, UNASSIGNED } from '../yamazumi';
+import { computeYamazumi, computeOpKaizen, resolveOpMasking, balanceSequence, generateStaffingScenarios, evaluateScenario, addWaterSpider, moveOperation, autoBalanceRpw, OFF_STATION, UNASSIGNED } from '../yamazumi';
 import { checkPrecedenceViolations } from '../pert';
 import { buildDemoProject } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
-import { analyze } from '../statistics';
+import { analyze, getDeclaredMudaPresets } from '../statistics';
 
 const small = () => {
   const p = proj();
@@ -161,6 +161,21 @@ describe('Yamazumi', () => {
     expect(s2.total).toBeCloseTo(12, 6);
   });
 
+  it('resolveOpMasking supports periodic 1/K masking and simulation-only maskedOverrides without mutating baseline', () => {
+    const p = small();
+    const nn = p.operations.find(o => o.id === 'nn')!;
+    // Simulation override: nn masked 1/2 behind mach without editing baseline operation
+    p.kaizen.active = true;
+    p.kaizen.maskedOverrides = { nn: { machineOpId: 'mach', everyK: 2, ratio: 0.5 } };
+    expect(resolveOpMasking(p, nn, false)).toBeUndefined();
+    expect(resolveOpMasking(p, nn, true)).toMatchObject({ machineOpId: 'mach', ratio: 0.5, everyK: 2 });
+
+    const stCur = computeYamazumi(p, { view: 'station', metric: 'lrt', includeOffCycle: false, showMachine: true, future: false });
+    const stFut = computeYamazumi(p, { view: 'station', metric: 'lrt', includeOffCycle: false, showMachine: true, future: true });
+    expect(stCur.bars.find(b => b.key === 's2')!.total).toBeCloseTo(17, 6); // 12 + 5
+    expect(stFut.bars.find(b => b.key === 's2')!.total).toBeCloseTo(14.5, 6); // 12 + 2.5 seq (2.5 masked)
+  });
+
   it('computes Mixed-Model Yamazumi (weighted, peak, min-max bounds, single variant)', () => {
     const p = small();
     p.variants = [
@@ -247,6 +262,27 @@ describe('Gantt', () => {
     const o1 = byOp.find(l => l.key === 'o1')!; expect(o1.busySec + o1.idleSec).toBeCloseTo(o1.spanEnd - o1.spanStart, 9);
     const bySt = observedGantt(p, { group: 'station' }); expect(bySt.some(l => l.key === OFF_STATION)).toBe(true);
     expect(observedGantt(p, { group: 'combined' }).length).toBeGreaterThanOrEqual(3);
+  });
+  it('observed gantt supports __all multi-video stitching, operation grouping with untimed lanes, and maskedOnce busy exclusion', () => {
+    const p = small();
+    p.videos = [
+      { id: 'v1', name: 'Vid 1', durationSec: 20, fileName: 'v1.mp4', isSyntheticDemo: true },
+      { id: 'v2', name: 'Vid 2', durationSec: 15, fileName: 'v2.mp4', isSyntheticDemo: true },
+    ];
+    p.observations = [
+      obs('m1', 'va', 'o1', 0, 10, { videoId: 'v1', maskedOnce: true, kaizenNote: 'Waiting bolt', mudaTagIds: ['muda-motion'], mudaDurations: { 'muda-motion': 2 } }),
+      obs('m2', 'mud', 'o1', 2, 6, { videoId: 'v2', kaizenNote: 'Waiting bolt', mudaTagIds: ['muda-motion'], mudaDurations: { 'muda-motion': 2 } }),
+    ];
+    const stitched = observedGantt(p, { videoId: '__all', group: 'operation', includeEmpty: true });
+    expect(stitched.find(l => l.key === 'nn')?.untimed).toBe(true);
+    expect(stitched.find(l => l.key === 'mud')!.items[0]!.start).toBeCloseTo(27, 6); // 20 + 5 gap + 2
+    const opLanes = observedGantt(p, { videoId: 'v1', group: 'operator' });
+    expect(opLanes.find(l => l.key === 'o1')!.busySec).toBe(0); // maskedOnce excluded from operator busy total
+
+    const presets = getDeclaredMudaPresets(p);
+    expect(presets).toHaveLength(1);
+    expect(presets[0]!.count).toBe(2);
+    expect(presets[0]!.note).toBe('Waiting bolt');
   });
   it('simultaneous operations of one operator are stacked in sub-rows', () => {
     const p = small(); p.observations = [obs('a', 'va', 'o1', 0, 10), obs('b', 'mud', 'o1', 5, 12), obs('c', 'nn', 'o1', 6, 9)];

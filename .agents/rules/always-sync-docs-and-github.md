@@ -22,7 +22,7 @@ Toute modification de code, d'interface, de raccourci clavier, de formule mathé
 ## 2. Validation technique multi-couches avant publication
 Avant tout push sur GitHub (exécution séquentielle des suites Chromium) :
 ```bash
-npm run verify:all          # tsc --noEmit (strict) + vitest run (14 suites / 154 tests) + vite build
+npm run verify:all          # tsc --noEmit (strict) + vitest run (14 suites / 157 tests) + vite build
 npm run test:e2e            # smoke E2E 16 vues & export Excel 12 feuilles
 npm run test:e2e:scenarios  # 10 Use Cases / 158 étapes / 158 captures écran
 npm run test:crash          # Crash-Test EV-Pack 400V, 32 balayages WCAG 2.2 AA, GOMS-KLM, XSS/Fuzz, Stress 1500 obs & Chaos

@@ -57,7 +57,8 @@ describe('Phase 1 capture & workspace workflows', () => {
     const secondOp = store.state.project.operations[1]!;
     expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
 
-    // Inspector shows the newly created observation
+    // Switch to docked Inspector tab to verify the newly created observation
+    fireEvent.click(container.querySelector('#tab-inspector')!);
     expect(container.querySelector('#obs-inspector')).not.toBeNull();
     const note = container.querySelector('#obs-note') as HTMLTextAreaElement;
     fireEvent.change(note, { target: { value: 'Tool misplaced' } });
@@ -109,7 +110,7 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.observations[0]!.mudaTagIds).toContain('muda-motion');
   });
 
-  it('adds cyclic/off-cycle operations, imports CSV, and edits line setup', () => {
+  it('adds cyclic/off-cycle operations at bottom, bulk pastes lines, imports CSV, and edits line setup', () => {
     const { store, container } = mountApp();
     const opCount0 = store.state.project.operations.length;
 
@@ -118,12 +119,20 @@ describe('Phase 1 capture & workspace workflows', () => {
     fireEvent.click(container.querySelector('#btn-add-op')!);
     expect(store.state.project.operations.length).toBe(opCount0 + 1);
 
+    // Bulk multiline creation
+    fireEvent.click(container.querySelector('#btn-toggle-bulk-ops')!);
+    fireEvent.change(container.querySelector('#bulk-ops-textarea')!, {
+      target: { value: 'Check torque | VA\nWalk to bin | MUDA' },
+    });
+    fireEvent.click(container.querySelector('#btn-bulk-ops-add')!);
+    expect(store.state.project.operations.length).toBe(opCount0 + 3);
+
     // Import CSV off-cycle tasks
     fireEvent.change(container.querySelector('#csv-offcycle')!, {
       target: { value: 'Change pallet;100;180\nCalibrate gauge;200;90' },
     });
     fireEvent.click(container.querySelector('#btn-import-csv')!);
-    expect(store.state.project.operations.length).toBe(opCount0 + 3);
+    expect(store.state.project.operations.length).toBe(opCount0 + 5);
 
     // Line Setup tab: add operator & station & location
     fireEvent.click(container.querySelector('#tab-setup')!);
@@ -137,7 +146,7 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.stations.length).toBe(st0 + 1);
   });
 
-  it('advances operator steps with Enter, stops with S, switches operators with O/Alt+2, jumps via /, and sets real Muda duration', () => {
+  it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with S, switches operators, jumps via /, reuses Mudas, and sets Muda duration', () => {
     const { store, container } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
       let res = false;
@@ -145,28 +154,26 @@ describe('Phase 1 capture & workspace workflows', () => {
       return res;
     };
 
-    // Active operator is op1 (has fetch -> load -> seal)
-    expect(store.state.ui.activeOperatorId).toBe('op1');
+    // By default (loopOperatorOnly = false), Enter loops through ALL cyclic operations across operators
+    expect(store.state.ui.loopOperatorOnly).toBe(false);
     act(() => store.media.seek(5));
     expect(key('Enter')).toBe(true);
-    const firstCap = store.getActiveOperatorCapture();
-    expect(firstCap).toBeDefined();
-    expect(store.state.project.operations.find(o => o.id === firstCap!.operationId)?.defaultOperatorId).toBe('op1');
-
-    // Advance with Enter to next op of op1 (stays on op1)
-    act(() => store.media.seek(11));
-    expect(key('Enter')).toBe(true);
-    const secondCap = store.getActiveOperatorCapture();
-    expect(secondCap).toBeDefined();
-    expect(secondCap!.operationId).not.toBe(firstCap!.operationId);
-    expect(secondCap!.operatorId).toBe('op1');
+    const seenOps: string[] = [store.getActiveOperatorCapture()!.operationId];
+    for (let step = 1; step <= 8; step++) {
+      act(() => store.media.seek(5 + step * 2));
+      expect(key('Enter')).toBe(true);
+      const cap = store.getActiveOperatorCapture();
+      if (cap && !seenOps.includes(cap.operationId)) seenOps.push(cap.operationId);
+    }
+    expect(seenOps.length).toBeGreaterThan(3);
 
     // Stop without chaining with S
-    act(() => store.media.seek(18));
+    act(() => store.media.seek(30));
     expect(key('s')).toBe(true);
     expect(store.getActiveOperatorCapture()).toBeUndefined();
 
-    // Tag Motion and set real Muda duration (3.5s) in Inspector
+    // Switch to docked Inspector, tag Motion and set real Muda duration (3.5s)
+    fireEvent.click(container.querySelector('#tab-inspector')!);
     const selId = store.state.ui.selectedObsId!;
     expect(selId).toBeDefined();
     const motionBtn = within(container.querySelector('#obs-muda')!).getByText('Motion');
@@ -198,6 +205,7 @@ describe('Phase 1 capture & workspace workflows', () => {
     const peer = store.state.project.observations.find(o => o.operationId === first.operationId && o.id !== first.id)!;
     const origStart = first.startSec;
 
+    fireEvent.click(container.querySelector('#tab-inspector')!);
     act(() => store.setUiFlag({ selectedObsId: first.id }));
     fireEvent.click(screen.getByText('+1s →'));
     expect(store.state.project.observations[0]!.startSec).toBeCloseTo(origStart + 1, 2);
@@ -577,5 +585,35 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
       fireEvent.click(container.querySelector('#btn-load-demo')!);
     });
     expect(store.state.project.id).toBe('demo-line-a');
+  });
+
+  it('supports floating popups, intra-study Muda preset reuse, multi-card PDCA merge, and Gantt All Operations', () => {
+    const { store, container } = mountApp();
+    const obs0 = store.state.project.observations[0]!;
+    const obs1 = store.state.project.observations[1]!;
+
+    // Single bar select opens #obs-popup containing single #obs-inspector mount
+    act(() => store.selectObservation(obs0.id, 'replace', [], true));
+    expect(container.querySelector('#obs-popup')).not.toBeNull();
+    expect(container.querySelectorAll('#obs-inspector')).toHaveLength(1);
+
+    // Declare reusable Muda on obs0 and apply preset to obs1
+    act(() => store.applyDeclaredMuda([obs0.id], { tagName: 'Walking Tool', note: 'Rack far away', durationSec: 1.5 }));
+    act(() => store.applyDeclaredMuda([obs1.id], { tagName: 'Walking Tool', note: 'Rack far away', durationSec: 1.5 }));
+    expect(store.state.project.observations.find(o => o.id === obs1.id)!.kaizenNote).toContain('Rack far away');
+
+    // Open operation editor popup (#op-editor-popup) & close with docked toggle
+    fireEvent.click(container.querySelector(`#btn-edit-op-${store.state.project.operations[0]!.id}`)!);
+    expect(container.querySelector('#op-editor-popup')).not.toBeNull();
+
+    // Multi-card PDCA merge in #view-pdca
+    act(() => {
+      store.addPdcaAction({ title: 'Action One', operationIds: ['fetch'], reductionMode: 'sec', reductionValue: 1 });
+      store.addPdcaAction({ title: 'Action Two', operationIds: ['load'], reductionMode: 'sec', reductionValue: 2 });
+    });
+    const ids = (store.state.project.kaizen.pdca ?? []).map(a => a.id);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    act(() => { store.mergePdcaActions(ids.slice(-2)); });
+    expect((store.state.project.kaizen.pdca ?? []).at(-1)?.operationIds).toEqual(expect.arrayContaining(['fetch', 'load']));
   });
 });

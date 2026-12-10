@@ -66,8 +66,13 @@ try {
   if (obsAfter !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${obsAfter}`);
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
-  // Verify Live Stopwatch button present in Phase 1 before navigating away
+  // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
   await page.waitForSelector('#btn-live-stopwatch');
+  await page.click('#btn-toggle-side');
+  await page.click('#btn-toggle-side');
+  await page.locator('#timeline .tl-bar').first().click();
+  await page.waitForSelector('#obs-popup');
+  await page.click('#obs-popup .floating-popup-close');
 
   // 2. Executive Overview
   await page.click('#nav-overview');
@@ -88,11 +93,13 @@ try {
   if (spikes1 !== spikes0 - 1) throw new Error(`Expected spikes to drop from ${spikes0} to ${spikes0 - 1}, got ${spikes1}`);
   await page.click('#pip-close');
 
-  // 4. Gantt & SWCT
+  // 4. Gantt & SWCT (incl. All Operations & Show untimed)
   await page.click('#nav-gantt');
   await page.waitForSelector('#view-gantt');
   await page.waitForSelector('#chart-gantt-observed');
   await page.waitForSelector('#chart-gantt-swct');
+  await page.selectOption('#sel-gantt-video', '__all');
+  await page.getByText('All Operations').click();
   await page.screenshot({ path: path.join(SHOTS, '04-gantt.png') });
 
   // 5. Yamazumi Future State + Water Spider + A3 + RPW + REBA + Mixed-Model Variants

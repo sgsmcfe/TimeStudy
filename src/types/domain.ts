@@ -76,6 +76,10 @@ export interface Operation {
   defaultMudaTagIds: string[]; kaizenNote: string; manualLrtOverrideSec?: number;
   /** Optional machine operation ID during which this manual operation runs in masked time. */
   maskedByMachineOpId?: string;
+  /** Fraction (0..1] of this operation performed in parallel / masked behind machine time (default 1 = 100%, or derived from maskedEveryK). */
+  maskedFrequencyRatio?: number;
+  /** Periodic masking interval: masked 1 time every K cycles (e.g., 5 => once per 5 parts, ratio = 1/5). */
+  maskedEveryK?: number;
   /** PERT precedence constraints: IDs of cyclic operations that must finish before this operation can start. */
   predecessorIds?: string[];
   /** Per-operation Performance Rating % override (manual ops only). */
@@ -104,6 +108,10 @@ export interface Observation {
   mudaTagIds: string[];
   /** Optional real Muda duration (in raw seconds) per tagged mudaId for this observation. */
   mudaDurations?: Record<string, number>;
+  /** Marks this single observation as performed in masked time behind a machine without converting the whole operation. */
+  maskedOnce?: boolean;
+  /** Optional machine operation ID behind which this single observation was masked. */
+  maskedByMachineOpId?: string;
   /** Links multiple non-contiguous time segments that belong to the same execution of an operation. */
   segmentGroupId?: string;
   kaizenNote: string; excluded: boolean; cycleIndex?: number;
@@ -194,6 +202,13 @@ export interface StaffingScenario {
   splits?: Record<string, KaizenSplit>;
 }
 
+export interface KaizenMaskedOverride {
+  machineOpId: string;
+  /** Parallel frequency ratio in [0, 1] (e.g. 0.5 = 1 out of 2 cycles). */
+  ratio: number;
+  everyK?: number;
+}
+
 export interface KaizenState {
   active: boolean;
   /** operationId -> new bar key (operatorId or stationId depending on view) */
@@ -210,6 +225,8 @@ export interface KaizenState {
   splits?: Record<string, KaizenSplit>;
   /** stationId -> number of parallel identical stations (>= 1, linked operations) */
   stationParallel?: Record<string, number>;
+  /** operationId -> simulation-only occasional parallel-with-machine override (null removes baseline masking in sim) */
+  maskedOverrides?: Record<string, KaizenMaskedOverride | null>;
   /** Interactive PDCA actions linked to operations / Muda tags */
   pdca?: PdcaAction[];
   /** Flexible staffing scenarios (Shojinka: 1, 2, 3... N operators) */

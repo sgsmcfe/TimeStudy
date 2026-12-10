@@ -980,7 +980,7 @@ try {
       await page.click('#tab-operations');
       const firstId = await page.evaluate(() => window.__timestudy.state.project.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder)[0].id);
       await page.click(`#btn-edit-op-${firstId}`);
-      const disabledChips = await page.locator('#inspector button.chip[disabled]').count();
+      const disabledChips = await page.locator('#op-editor-popup button.chip[disabled], #inspector button.chip[disabled]').count();
       assert(disabledChips >= 1, 'Expected cycle prevention to disable descendant predecessors');
     });
 

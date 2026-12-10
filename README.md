@@ -81,6 +81,16 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ---
 
+### UX & Engine Overhaul (Mesure ergonomics)
+- **Detachable video**: Float (in-app pop-up) / Detach (2nd browser window) / Dock buttons on the video panel.
+- **Pop-up inspector** (`#obs-popup`) and **pop-up operation editor** (`#op-editor-popup`) replace the bottom panel; long names are ellipsized with hover tooltips everywhere; all table columns are resizable.
+- **Timeline multi-select** (Ctrl/Shift click, lasso) with batch drag-and-drop across operators/stations, batch edit/shift/delete.
+- **Occasional machine masking**: per observation (`maskedOnce`) or per operation frequency (1 every K cycles, `maskedFrequencyRatio = 1/K`), with Kaizen simulation overrides (`kaizen.maskedOverrides`) that never touch measured data.
+- **Bulk operation add** (paste a list), op buttons moved to the bottom, **reusable declared Mudas** (♻ chips), **combined PDCA** from multi-selected ops (Yamazumi, Variations, PERT) and **PDCA merge**.
+- **Live stopwatch loops through all steps** (1→N→1), optional operator-only loop and next-step override.
+- **Gantt "All videos"** stitching (+5 s gap), "All Operations" grouping and untimed (empty) lanes; Excel adds `Masked Once` / `Masked Obs` columns (still 12 sheets).
+
+
 ## Keyboard Shortcuts (Mesure — Video & Live Stopwatch)
 
 | Shortcut | Action |
@@ -102,11 +112,11 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `154` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `157` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 154 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 157 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build

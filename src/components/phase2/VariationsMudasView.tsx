@@ -13,6 +13,7 @@ export function VariationsMudasView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [onlyUnexplained, setOnly] = useState(false);
+  const [selOps, setSelOps] = useState<string[]>([]);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
   const allOutlierIds = useMemo(() => opsStats.flatMap(s => s.outlierIds), [opsStats]);
@@ -43,6 +44,7 @@ export function VariationsMudasView() {
     }));
     store.toast(`Excluded ${ids.length} statistical outlier(s)`);
   };
+  const cyclicOpsList = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic'), [project]);
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
   return (
     <div id="view-variations">
@@ -110,17 +112,52 @@ export function VariationsMudasView() {
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Operation statistics (editable baseline & ILO sample check)" flush actions={allOutlierIds.length ? <button type="button" className="btn sm" id="btn-exclude-all-outliers" onClick={() => excludeOutliers(allOutlierIds)}>Exclude all outliers ({allOutlierIds.length})</button> : undefined}>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr><th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
-          {sortedOps(project).filter(o => o.scope === 'cyclic').map(op => {
+      <Card title="Operation statistics (editable baseline & ILO sample check)" flush actions={
+        <div className="row wrap">
+          {selOps.length > 0 ? (
+            <button type="button" className="btn sm primary" id="btn-var-combined-pdca"
+              onClick={() => {
+                store.addPdcaAction({
+                  title: `Combined Muda/variation reduction (${selOps.length} ops)`,
+                  source: 'muda',
+                  operationIds: selOps,
+                  reductionMode: 'pct',
+                  reductionValue: 20,
+                  simLink: { kind: 'op_reduction', meta: `-20% variation (${selOps.length} ops)` },
+                });
+                setSelOps([]);
+              }}>✅ + Combined PDCA ({selOps.length} ops)</button>
+          ) : null}
+          {allOutlierIds.length ? <button type="button" className="btn sm" id="btn-exclude-all-outliers" onClick={() => excludeOutliers(allOutlierIds)}>Exclude all outliers ({allOutlierIds.length})</button> : null}
+        </div>
+      }>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr>
+          <th style={{ width: 28 }}>
+            <label className="check" title="Select all cyclic operations">
+              <input type="checkbox" aria-label="Select all operations"
+                checked={cyclicOpsList.length > 0 && cyclicOpsList.every(o => selOps.includes(o.id))}
+                onChange={e => setSelOps(e.target.checked ? cyclicOpsList.map(o => o.id) : [])} />
+            </label>
+          </th>
+          <th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
+          {cyclicOpsList.map(op => {
             const s = a.ops[op.id];
             const most = op.mostCode ? parseBasicMost(op.mostCode) : undefined;
             const reba = op.ergo ? computeReba(op.ergo) : undefined;
             const isMachine = op.category === 'MACHINE';
+            const checked = selOps.includes(op.id);
             return <tr key={op.id}>
+              <td>
+                <label className="check">
+                  <input type="checkbox" aria-label={`Select ${op.name}`} checked={checked}
+                    onChange={e => setSelOps(cur => (e.target.checked ? [...new Set([...cur, op.id])] : cur.filter(x => x !== op.id)))} />
+                </label>
+              </td>
               <td>
                 <div className="row wrap" style={{ gap: 4 }}>
                   <span>{op.name}</span>
+                  {!s || (s.n === 0 && !s.manualOverride) ? <span className="badge warn" title="Not yet measured in any video or live session">Untimed (0 obs)</span> : null}
+                  {s && s.maskedObsCount > 0 ? <span className="badge" title="Observations marked Masked behind machine">⚙ {s.maskedObsCount} masked</span> : null}
                   {op.mostCode ? <span className="badge" title={`Basic MOST: ${op.mostCode}`}>{most?.valid ? `MOST ${most.sec.toFixed(1)}s` : 'MOST'}</span> : null}
                   {reba?.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }} title={`REBA score ${reba.finalScore}`}>REBA {reba.finalScore}</span> : null}
                 </div>

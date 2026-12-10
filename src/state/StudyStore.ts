@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Observation, Project, Operation, PdcaAction } from '../types/domain';
+import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { emptyProject, uid } from '../data/defaults';
 import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
@@ -9,6 +9,7 @@ import {
   type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
+  batchUpdateObservations, shiftObservations,
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
@@ -34,7 +35,10 @@ export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId: string; activeStationId?: string; activeLocationId?: string;
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
-  selectedObsId?: string; pip: PipClip | null;
+  selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
+  sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window';
+  loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number;
+  pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; jumpOpen: boolean;
@@ -70,9 +74,11 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: true, autoPause: false, captureScope: 'all', followPlayhead: true, pip: null,
+      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: true, autoPause: false, captureScope: 'all', followPlayhead: true,
+      selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
+      loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
-      filterByOperator: true, jumpOpen: false,
+      filterByOperator: false, jumpOpen: false,
       autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0 },
     };
   }
@@ -172,7 +178,7 @@ export class StudyStore {
   async loadProjectObject(p: Project, opts: { keepUrls?: boolean } = {}) {
     this.past = []; this.future = [];
     this.project = p;
-    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
+    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
   }
@@ -215,7 +221,7 @@ export class StudyStore {
   setView(view: ViewId) {
     if (view === 'live') {
       this.ensureLiveSession();
-      this.setUi({ view, drawerOpen: false });
+      this.setUi({ view, drawerOpen: false, obsPopupOpen: false, editingOpId: undefined });
       return;
     }
     if (view === 'phase1') {
@@ -233,7 +239,55 @@ export class StudyStore {
   }
   setPrefs(patch: Partial<Prefs>) { const prefs = { ...this.ui.prefs, ...patch }; this.setUi({ prefs }); void this.persistence.setPrefs(prefs).catch(() => {}); }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
-  setUiFlag(patch: Partial<Pick<UiState, 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy' | 'selectedObsId' | 'filterByOperator' | 'jumpOpen'>>) { this.setUi(patch); }
+  setUiFlag(
+    patch: Partial<
+      Pick<
+        UiState,
+        | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
+        | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
+        | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen'
+        | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
+      >
+    >,
+  ) {
+    const next: Partial<UiState> = { ...patch };
+    if ('selectedObsId' in patch && !('selectedObsIds' in patch)) {
+      next.selectedObsIds = patch.selectedObsId ? [patch.selectedObsId] : [];
+    }
+    if ('selectedObsIds' in patch && !('selectedObsId' in patch)) {
+      next.selectedObsId = patch.selectedObsIds?.[0];
+    }
+    if ('tlLabelWidth' in patch && patch.tlLabelWidth !== undefined) {
+      next.tlLabelWidth = Math.max(150, Math.min(560, Math.round(patch.tlLabelWidth)));
+    }
+    this.setUi(next);
+  }
+  selectObservation(id: string, mode: 'replace' | 'toggle' | 'range' = 'replace', orderedIds: string[] = [], openPopup = true) {
+    if (mode === 'toggle') {
+      const exists = this.ui.selectedObsIds.includes(id);
+      const next = exists ? this.ui.selectedObsIds.filter(x => x !== id) : [...this.ui.selectedObsIds, id];
+      this.setUi({ selectedObsIds: next, selectedObsId: next[0], obsPopupOpen: openPopup && next.length > 0 });
+      return;
+    }
+    if (mode === 'range' && orderedIds.length) {
+      const anchor = this.ui.selectedObsId ?? id;
+      const i0 = orderedIds.indexOf(anchor);
+      const i1 = orderedIds.indexOf(id);
+      if (i0 >= 0 && i1 >= 0) {
+        const lo = Math.min(i0, i1);
+        const hi = Math.max(i0, i1);
+        const range = orderedIds.slice(lo, hi + 1);
+        const merged = [...new Set([...this.ui.selectedObsIds, ...range])];
+        this.setUi({ selectedObsIds: merged, selectedObsId: anchor, obsPopupOpen: openPopup && merged.length > 0 });
+        return;
+      }
+    }
+    this.setUi({ selectedObsIds: [id], selectedObsId: id, obsPopupOpen: openPopup });
+  }
+  selectObservations(ids: string[], openPopup = ids.length > 0) {
+    const uniq = [...new Set(ids)];
+    this.setUi({ selectedObsIds: uniq, selectedObsId: uniq[0], obsPopupOpen: uniq.length > 0 ? openPopup : false });
+  }
   setActive(patch: Partial<Pick<UiState, 'activeOperatorId' | 'activeStationId' | 'activeLocationId' | 'activeVideoId'>>) {
     const switchingVideo = patch.activeVideoId !== undefined && patch.activeVideoId !== this.ui.activeVideoId;
     this.setUi(switchingVideo ? { ...patch, openCaptures: {} } : patch);
@@ -377,17 +431,24 @@ export class StudyStore {
     };
   }
   getActiveOperatorCapture(): OpenCapture | undefined {
-    return Object.values(this.ui.openCaptures).find(c => c.operatorId === this.ui.activeOperatorId);
+    const list = Object.values(this.ui.openCaptures);
+    return list.find(c => c.operatorId === this.ui.activeOperatorId)
+      ?? (!this.ui.loopOperatorOnly ? list[0] : undefined);
   }
   getNextOpForActiveOperator(): Operation | undefined {
+    if (this.ui.nextStepOverrideOpId) {
+      const ov = captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId);
+      if (ov) return ov;
+    }
+    const filterByOp = this.ui.loopOperatorOnly;
     const cur = this.getActiveOperatorCapture();
-    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId)?.op;
-    const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, true);
+    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp)?.op;
+    const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, filterByOp);
     const pool = this.ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
     const ops = pool.length ? pool : list;
     if (!ops.length) return undefined;
-    const lastObs = [...this.project.observations].reverse().find(o => o.operatorId === this.ui.activeOperatorId && o.videoId === this.ui.activeVideoId && ops.some(x => x.id === o.operationId));
-    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId)?.op : ops[0];
+    const lastObs = [...this.project.observations].reverse().find(o => (!filterByOp || o.operatorId === this.ui.activeOperatorId) && o.videoId === this.ui.activeVideoId && ops.some(x => x.id === o.operationId));
+    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp)?.op : ops[0];
   }
   /** Enter key / Next Step button: stop current step for active operator and immediately start their next step (looping). */
   advanceOperatorStep(at?: number) {
@@ -401,7 +462,7 @@ export class StudyStore {
     if (!cur) {
       const first = this.getNextOpForActiveOperator();
       if (!first) { this.toast(this.ui.captureScope === 'smed' ? 'Add a SMED step first' : 'Add a cyclic operation first'); return; }
-      this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, ts) } });
+      this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, ts) }, nextStepOverrideOpId: undefined });
       return;
     }
     this.stopCapture(cur.operationId, ts, { forceChain: true });
@@ -439,12 +500,26 @@ export class StudyStore {
     const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : this.ui.autoChain;
     const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
-    const next = shouldChain && canChain ? nextCaptureOp(this.project, operationId, this.ui.captureScope, open.operatorId) : undefined;
+    const overrideNext = shouldChain && this.ui.nextStepOverrideOpId
+      ? captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId)
+      : undefined;
+    const next = overrideNext
+      ? { op: overrideNext, wrapped: false }
+      : shouldChain && canChain
+        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, open.operatorId, this.ui.loopOperatorOnly)
+        : undefined;
     const nextOpen = next && !rest[next.op.id]
       ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, open.operatorId) }
       : rest;
 
-    this.ui = { ...this.ui, openCaptures: nextOpen, selectedObsId: obs.id };
+    this.ui = {
+      ...this.ui,
+      openCaptures: nextOpen,
+      selectedObsId: obs.id,
+      selectedObsIds: [obs.id],
+      obsPopupOpen: false,
+      ...(overrideNext ? { nextStepOverrideOpId: undefined } : {}),
+    };
     this.commit(p => {
       let updated = addObservation(p, obs);
       if (clearedManualSmed && recordedOp?.frequencyConfig) {
@@ -552,13 +627,114 @@ export class StudyStore {
   }
 
   editObs(id: string, patch: Partial<Observation>) { this.commit(p => updateObservation(p, id, patch), `obs:${id}:${Object.keys(patch).join(',')}`); }
+  batchEditObs(ids: string[], patch: Partial<Observation>) { this.commit(p => batchUpdateObservations(p, ids, patch)); }
+  batchShiftObs(ids: string[], deltaSec: number) { this.commit(p => shiftObservations(p, ids, deltaSec)); }
+  batchDeleteObs(ids: string[]) {
+    if (!ids.length) return;
+    const set = new Set(ids);
+    this.commit(p => touch({ ...p, observations: p.observations.filter(o => !set.has(o.id)) }));
+    const next = this.ui.selectedObsIds.filter(id => !set.has(id));
+    this.setUi({ selectedObsIds: next, selectedObsId: next[0], obsPopupOpen: next.length > 0 && this.ui.obsPopupOpen });
+  }
+  /** Apply a previously declared or inline Muda preset (tag + cause note + optional duration) to 1+ observations. */
+  applyDeclaredMuda(
+    obsIds: string[],
+    preset: { mudaTagId?: string; tagName?: string; note?: string; durationSec?: number; color?: string },
+  ) {
+    if (!obsIds.length) return;
+    const set = new Set(obsIds);
+    this.commit(p => {
+      let tagId = preset.mudaTagId;
+      let nextTags = p.mudaTags;
+      if (!tagId && preset.tagName?.trim()) {
+        const clean = preset.tagName.trim();
+        const found = p.mudaTags.find(t => t.name.toLowerCase() === clean.toLowerCase());
+        if (found) tagId = found.id;
+        else {
+          tagId = uid('m');
+          nextTags = [...p.mudaTags, { id: tagId, name: clean, color: preset.color ?? '#f43f5e', builtin: false }];
+        }
+      }
+      if (!tagId) return p;
+      const trimmedNote = preset.note?.trim() ?? '';
+      return touch({
+        ...p,
+        mudaTags: nextTags,
+        observations: p.observations.map(o => {
+          if (!set.has(o.id)) return o;
+          const dur = Math.max(0, o.endSec - o.startSec);
+          const tags = o.mudaTagIds.includes(tagId!) ? o.mudaTagIds : [...o.mudaTagIds, tagId!];
+          const durs = { ...(o.mudaDurations ?? {}) };
+          if (preset.durationSec !== undefined && Number.isFinite(preset.durationSec) && preset.durationSec > 0) {
+            durs[tagId!] = Math.min(dur, Math.round(preset.durationSec * 100) / 100);
+          }
+          const note = trimmedNote
+            ? ((o.kaizenNote ?? "").trim()
+                ? ((o.kaizenNote ?? "").toLowerCase().includes(trimmedNote.toLowerCase()) ? o.kaizenNote : `${o.kaizenNote}; ${trimmedNote}`)
+                : trimmedNote)
+            : o.kaizenNote;
+          return {
+            ...o,
+            mudaTagIds: tags,
+            mudaDurations: Object.keys(durs).length ? durs : o.mudaDurations,
+            kaizenNote: note,
+          };
+        }),
+      });
+    });
+  }
+  bulkAddOperations(rawText: string, opts: { scope?: 'cyclic' | 'off_cycle'; category?: Category } = {}): number {
+    const lines = rawText
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l.length > 0 && !l.startsWith('#'));
+    if (!lines.length) return 0;
+    let added = 0;
+    this.commit(p => {
+      let cur = p;
+      for (const line of lines) {
+        const parts = line.split(/[|;\t]/).map(x => x.trim());
+        const name = parts[0];
+        if (!name) continue;
+        const rawCat = parts[1]?.toUpperCase();
+        const defCat: Category = opts.category ?? (opts.scope === 'off_cycle' ? 'NNVA' : 'VA');
+        const category: Category = rawCat === 'VA'
+          ? 'VA'
+          : (rawCat === 'NVA' || rawCat === 'NNVA')
+            ? 'NNVA'
+            : rawCat === 'MUDA'
+              ? 'MUDA'
+              : rawCat === 'MACHINE'
+                ? 'MACHINE'
+                : defCat;
+        cur = addOperation(cur, {
+          name,
+          scope: opts.scope ?? 'cyclic',
+          category,
+          defaultOperatorId: this.ui.activeOperatorId || undefined,
+          defaultStationId: this.ui.activeStationId,
+          defaultLocationId: this.ui.activeLocationId,
+        }).project;
+        added++;
+      }
+      return cur;
+    });
+    if (added > 0) this.toast(`Added ${added} operation${added > 1 ? 's' : ''}`);
+    return added;
+  }
   moveObs(id: string, newStartSec: number) {
     const o = this.project.observations.find(x => x.id === id); if (!o) return;
     const dur = Math.max(0, o.endSec - o.startSec);
     const s = Math.max(0, newStartSec);
     this.editObs(id, { startSec: +s.toFixed(3), endSec: +(s + dur).toFixed(3) });
   }
-  removeObs(id: string) { this.commit(p => deleteObservation(p, id)); if (this.ui.selectedObsId === id) this.setUi({ selectedObsId: undefined }); }
+  removeObs(id: string) {
+    this.commit(p => deleteObservation(p, id));
+    const next = this.ui.selectedObsIds.filter(x => x !== id);
+    if (this.ui.selectedObsId === id || next.length !== this.ui.selectedObsIds.length) {
+      this.setUi({ selectedObsIds: next, selectedObsId: next[0], obsPopupOpen: next.length > 0 && this.ui.obsPopupOpen });
+    }
+  }
   splitObs(id: string, at: number) { this.commit(p => splitObservation(p, id, at)); }
   /** Link two observations of the same operation as non-contiguous parts of the same occurrence. */
   linkObservationSegments(obsIdA: string, obsIdB: string) {
@@ -646,6 +822,49 @@ export class StudyStore {
   }
   deletePdcaAction(id: string) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).filter(x => x.id !== id) } }));
+  }
+  /** Combine multiple PDCA action cards into one unified multi-operation action card. */
+  mergePdcaActions(ids: string[], customTitle?: string): PdcaAction | undefined {
+    const idSet = new Set(ids);
+    const pdca = this.project.kaizen.pdca ?? [];
+    const srcs = pdca.filter(a => idSet.has(a.id));
+    if (srcs.length < 2) return undefined;
+    const opUnion = [...new Set(srcs.flatMap(a => a.operationIds ?? []))];
+    const first = srcs[0]!;
+    const totalCapex = srcs.some(s => (s.capexCost ?? 0) > 0)
+      ? srcs.reduce((sum, s) => sum + (s.capexCost ?? 0), 0)
+      : undefined;
+    const combined: PdcaAction = {
+      ...first,
+      id: uid('pdca'),
+      title: customTitle?.trim() || srcs.map(s => s.title).join(' + '),
+      operationIds: opUnion,
+      mudaTagId: srcs.find(s => s.mudaTagId)?.mudaTagId,
+      owner: srcs.find(s => s.owner)?.owner ?? '',
+      dueDate: srcs.find(s => s.dueDate)?.dueDate ?? '',
+      reductionMode: first.reductionMode,
+      reductionValue: srcs.reduce((m, s) => Math.max(m, s.reductionValue), 0),
+      ...(totalCapex !== undefined ? { capexCost: totalCapex } : {}),
+      ...(srcs.find(s => s.smedEffect)?.smedEffect ? { smedEffect: srcs.find(s => s.smedEffect)!.smedEffect } : {}),
+      ...(srcs.find(s => s.vsmEffect)?.vsmEffect ? { vsmEffect: srcs.find(s => s.vsmEffect)!.vsmEffect } : {}),
+      ...(srcs.find(s => s.simLink)?.simLink ? { simLink: srcs.find(s => s.simLink)!.simLink } : {}),
+      note: srcs.map(s => (s.note ? `[${s.title}] ${s.note}` : s.title)).join(' | '),
+      enabled: srcs.some(s => s.enabled),
+    };
+    const firstIdx = pdca.findIndex(a => idSet.has(a.id));
+    const remaining = pdca.filter(a => !idSet.has(a.id));
+    const nextList = [...remaining.slice(0, firstIdx), combined, ...remaining.slice(firstIdx)];
+    this.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, pdca: nextList } }));
+    this.toast(`Merged ${srcs.length} PDCA actions into "${combined.title}"`);
+    return combined;
+  }
+  setKaizenMaskedOverride(opId: string, ov: KaizenMaskedOverride | null) {
+    this.commit(p => {
+      const next = { ...(p.kaizen.maskedOverrides ?? {}) };
+      if (!ov) delete next[opId];
+      else next[opId] = ov;
+      return { ...p, kaizen: { ...p.kaizen, active: true, maskedOverrides: next } };
+    });
   }
   setSimulationMode(active: boolean) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, active } }));

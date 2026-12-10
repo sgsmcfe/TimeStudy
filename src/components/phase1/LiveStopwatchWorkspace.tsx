@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, type CaptureScope } from '../../state/actions';
-import { analyze, referenceBaseSec } from '../../engine/statistics';
+import { analyze, getDeclaredMudaPresets, referenceBaseSec } from '../../engine/statistics';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { CAT_COLOR, Seg } from '../common';
@@ -278,6 +278,23 @@ export function LiveStopwatchWorkspace() {
                           </button>
                         ))}
                       </div>
+                      {(() => {
+                        const presets = getDeclaredMudaPresets(project).slice(0, 4);
+                        if (!presets.length) return null;
+                        return (
+                          <div className="row wrap" style={{ gap: 4, marginTop: 4 }}>
+                            <span className="small faint">♻</span>
+                            {presets.map(pr => (
+                              <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }}
+                                data-tip={pr.note ? `${pr.tagName}: ${pr.note}` : pr.tagName}
+                                onClick={() => store.applyDeclaredMuda([o.id], pr)}>
+                                <span className="dot" style={{ background: pr.color }} />
+                                <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 14)}` : ''}</span>
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
                       <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
                         onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} />
                     </div>

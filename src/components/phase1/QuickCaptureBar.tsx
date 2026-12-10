@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { sortedOps } from '../../state/actions';
+import { captureOps, isSmedOp, sortedOps } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 
 /**
  * Rapid capture strip for 20-30+ operations:
- * - Single-key Enter advances through the active operator's sequence (looping)
+ * - Single-key Enter advances across ALL operations in scope 1..N..1 by default (optional loopOperatorOnly mode)
+ * - Next-step dropdown allows overriding the next step cleanly
  * - S stops without chaining
  * - / opens the instant-search Quick-Jump palette for out-of-sequence ops
- * - Filter toggle narrows the timeline to the active operator's operations
  */
 export function QuickCaptureBar() {
   const { project, ui, store } = useStudy();
@@ -20,32 +20,57 @@ export function QuickCaptureBar() {
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
+  const loopPool = useMemo(() => {
+    const list = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly);
+    const pool = ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
+    return pool.length ? pool : list;
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly]);
+  const curIdx = curOp ? loopPool.findIndex(o => o.id === curOp.id) : -1;
+  const nextIdx = nextOp ? loopPool.findIndex(o => o.id === nextOp.id) : -1;
+
   return (
     <div className="quick-bar" id="quick-capture-bar">
       <div className="row" style={{ gap: 6 }}>
         {cur && curOp ? (
-          <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '3px 9px', borderRadius: 'var(--radius-sm)' }}>
+          <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '3px 9px', borderRadius: 'var(--radius-sm)' }}
+            data-tip={`Recording: ${curOp.name} (${elapsed.toFixed(1)}s)`}>
             <span className="rec-dot" />
-            <b>{curOp.name}</b>
+            {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
+            {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
+            <b className="qbar-step-name">{curOp.name}</b>
             <span className="mono">{elapsed.toFixed(1)}s</span>
           </span>
         ) : (
-          <span className="small muted" id="active-step-pill">
+          <span className="small muted" id="active-step-pill" data-tip="Press Enter to start the stopwatch sequence">
             {activeOperator ? `${activeOperator.name}: ready` : 'Ready'}
           </span>
         )}
       </div>
-      <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()} title="Stop current step & start next for active operator (Enter)">
-        {cur ? `→ Next: ${nextOp?.name ?? '—'}` : `▶ Start: ${nextOp?.name ?? '—'}`} <span className="kbd">Enter</span>
+      <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()}
+        data-tip={`Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
+        {cur ? '→ Next: ' : '▶ Start: '}
+        <span className="qbar-step-name">{nextOp ? `${nextIdx >= 0 ? `${nextIdx + 1}. ` : ''}${nextOp.name}` : '—'}</span>
+        <span className="kbd">Enter</span>
       </button>
-      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()} title="Stop current step without chaining (S)">
+      <select id="sel-next-step" aria-label="Next step override" value={ui.nextStepOverrideOpId ?? ''}
+        style={{ maxWidth: 170 }}
+        data-tip="Pick which step starts on next Enter (otherwise loops 1 → N → 1 automatically)"
+        onChange={e => store.setUiFlag({ nextStepOverrideOpId: e.target.value || undefined })}>
+        <option value="">Auto ({nextOp ? `${nextIdx >= 0 ? `${nextIdx + 1}. ` : ''}${nextOp.name}` : '—'})</option>
+        {loopPool.map((op, i) => (
+          <option key={op.id} value={op.id}>{i + 1}. {op.name}</option>
+        ))}
+      </select>
+      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (S)">
         ■ Stop <span className="kbd">S</span>
       </button>
-      <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} title="Jump to any operation by name or code (/)">
+      <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} data-tip="Jump to any operation by name or code (/)">
         <Icon name="search" size={13} /> Jump to Op… <span className="kbd">/</span>
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
       <span className="spacer" />
+      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly} onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+        label={`Loop ${activeOperator?.code ?? 'op'} only`} />
       <Check id="chk-filter-op" checked={ui.filterByOperator} onChange={b => store.setUiFlag({ filterByOperator: b })} label={`Filter timeline (${activeOperator?.code ?? 'op'})`} />
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </div>

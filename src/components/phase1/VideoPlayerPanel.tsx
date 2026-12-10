@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FloatingPopup } from '../FloatingPopup';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { RATES } from '../../utils/mediaController';
 import { timecode } from '../../engine/timeFormat';
@@ -49,9 +51,102 @@ export function VideoPlayerPanel() {
   };
   const onRelink = (f: File | undefined) => { if (f && video) store.attachVideoFile(video.id, f); };
 
-  return (
-    <div className="p1-video" id="video-panel">
-      <div className="stage" style={comparing && cmpVideo ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6 } : undefined}>
+  const popWinRef = useRef<Window | null>(null);
+  const [popoutHost, setPopoutHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (ui.videoPopout !== 'window') {
+      if (popWinRef.current && !popWinRef.current.closed) {
+        try { popWinRef.current.close(); } catch { /* noop */ }
+      }
+      popWinRef.current = null;
+      setPopoutHost(null);
+      return;
+    }
+
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const mountIntoWindow = (win: Window) => {
+      if (cancelled) { try { win.close(); } catch { /* noop */ } return; }
+      popWinRef.current = win;
+      win.document.title = `Video · ${video?.name ?? project.name}`;
+      win.document.documentElement.dataset.theme = ui.prefs.theme;
+
+      const head = win.document.head;
+      document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
+        head.appendChild(node.cloneNode(true));
+      });
+      win.document.body.style.margin = '0';
+      win.document.body.style.height = '100vh';
+      win.document.body.style.display = 'flex';
+      win.document.body.style.flexDirection = 'column';
+      win.document.body.style.overflow = 'hidden';
+
+      const container = win.document.createElement('div');
+      container.id = 'video-popout-root';
+      container.style.flex = '1';
+      container.style.display = 'flex';
+      container.style.flexDirection = 'column';
+      container.style.minHeight = '0';
+      win.document.body.innerHTML = '';
+      win.document.body.appendChild(container);
+      setPopoutHost(container);
+
+      const handleBeforeUnload = () => {
+        popWinRef.current = null;
+        setPopoutHost(null);
+        store.setUiFlag({ videoPopout: 'docked' });
+      };
+      win.addEventListener('beforeunload', handleBeforeUnload);
+      pollTimer = setInterval(() => {
+        if (win.closed) {
+          if (pollTimer) clearInterval(pollTimer);
+          handleBeforeUnload();
+        }
+      }, 450);
+    };
+
+    const openWindow = async () => {
+      try {
+        const dpi = (window as unknown as { documentPictureInPicture?: { requestWindow: (o?: { width?: number; height?: number }) => Promise<Window> } }).documentPictureInPicture;
+        if (dpi?.requestWindow) {
+          const w = await dpi.requestWindow({ width: 780, height: 480 });
+          mountIntoWindow(w);
+          return;
+        }
+      } catch { /* fallback to window.open */ }
+
+      const w = typeof window.open === 'function'
+        ? window.open('', 'TimeStudyVideoWindow', 'popup=yes,width=780,height=480,resizable=yes')
+        : null;
+      if (w) {
+        mountIntoWindow(w);
+      } else {
+        store.toast('Popup window blocked by browser — opened floating popup instead');
+        store.setUiFlag({ videoPopout: 'floating' });
+      }
+    };
+
+    void openWindow();
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (popWinRef.current && !popWinRef.current.closed) {
+        try { popWinRef.current.close(); } catch { /* noop */ }
+      }
+      popWinRef.current = null;
+      setPopoutHost(null);
+    };
+  }, [ui.videoPopout]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const curCap = store.getActiveOperatorCapture();
+  const curCapOp = curCap ? project.operations.find(o => o.id === curCap.operationId) : undefined;
+  const detached = ui.videoPopout !== 'docked';
+
+  const stageAndTransport = (inPopout: boolean) => (
+    <div className="p1-video" id={inPopout ? 'video-panel-detached' : 'video-panel'} style={inPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
+      <div className="stage" style={comparing && cmpVideo ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6, ...(inPopout ? { flex: 1, minHeight: 220 } : {}) } : (inPopout ? { flex: 1, minHeight: 220 } : undefined)}>
         {!video ? (
           <div className="empty" style={{ color: 'var(--transport-text)' }}>
             <p>No video in this study yet.</p>
@@ -91,15 +186,15 @@ export function VideoPlayerPanel() {
           </div>
         ) : null}
       </div>
-      <div className="transport">
-        <select aria-label="Active video" id="sel-video" value={video?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })}>
+      <div className="transport" style={{ flexWrap: 'wrap' }}>
+        <select aria-label="Active video" id="sel-video" value={video?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })} data-tip="Switch active video">
           {realVideos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           {realVideos.length === 0 ? <option value="">(no video)</option> : null}
         </select>
-        <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} title="Add a video file">＋ Video</button>
-        <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch()} title="Switch to Live Stopwatch mode (no video needed)"><Icon name="stopwatch" size={13} /> Live</button>
+        <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} data-tip="Add a video file">＋ Video</button>
+        <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch()} data-tip="Switch to Live Stopwatch mode (no video needed)"><Icon name="stopwatch" size={13} /> Live</button>
         {otherVideos.length > 0 ? (
-          <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} title="Side-by-side synchronized comparison">
+          <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip="Side-by-side synchronized comparison">
             ⧉ Compare
           </button>
         ) : null}
@@ -114,19 +209,72 @@ export function VideoPlayerPanel() {
           </>
         ) : null}
         <span className="spacer" />
-        <button className="btn sm mono" title="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
-        <button className="btn sm" title="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
-        <button className="btn" id="btn-play" title="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
-        <button className="btn sm" title="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
-        <button className="btn sm mono" title="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
+        <button className="btn sm mono" data-tip="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
+        <button className="btn sm" data-tip="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
+        <button className="btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
+        <button className="btn sm" data-tip="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
+        <button className="btn sm mono" data-tip="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
         <span className="mono" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
-        <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))}>
+        <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
           {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
         </select>
-        <span className="spacer" />
+        {inPopout ? (
+          <>
+            <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
+              {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
+            </button>
+            <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step (S)">■ Stop</button>
+            <button type="button" className="btn sm" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return video back into the main study layout">↙ Dock</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move video into a floating draggable popup inside the workspace">▣ Float</button>
+            <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open video in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
+          </>
+        )}
       </div>
+    </div>
+  );
+
+  return (
+    <>
+      {!detached ? stageAndTransport(false) : (
+        <div className="p1-detached-bar" id="video-panel">
+          <span className="row" style={{ gap: 6 }}>
+            <span className="badge good">{ui.videoPopout === 'window' ? '🗗 2nd Window' : '▣ Floating Video'}</span>
+            <b>{video?.name ?? 'Video'}</b>
+            <span className="mono faint">{timecode(m.time)} / {timecode(m.duration)}</span>
+          </span>
+          <span className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn sm" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
+            {ui.videoPopout !== 'floating' ? (
+              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Switch to in-page floating popup">▣ Float</button>
+            ) : (
+              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Move into separate browser window">🗗 2nd Window</button>
+            )}
+            <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock video back into main layout">↙ Dock Video</button>
+          </span>
+        </div>
+      )}
+
+      {ui.videoPopout === 'floating' && createPortal(
+        <FloatingPopup
+          id="video-float-popup"
+          title={`🎬 ${video?.name ?? 'Video Player'}`}
+          onClose={() => store.setUiFlag({ videoPopout: 'docked' })}
+          defaultPos={{ x: 48, y: 84 }}
+          defaultSize={{ w: 620, h: 420 }}
+          minSize={{ w: 380, h: 280 }}
+        >
+          {stageAndTransport(true)}
+        </FloatingPopup>,
+        document.body,
+      )}
+
+      {ui.videoPopout === 'window' && popoutHost ? createPortal(stageAndTransport(true), popoutHost) : null}
+
       <input ref={addRef} type="file" accept="video/*" hidden data-testid="input-add-video" onChange={e => { onAdd(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={relinkRef} type="file" accept="video/*" hidden data-testid="input-relink" onChange={e => { onRelink(e.target.files?.[0]); e.target.value = ''; }} />
-    </div>
+    </>
   );
 }

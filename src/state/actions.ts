@@ -58,9 +58,10 @@ export function nextCaptureOp(
   opId: string | undefined,
   scope: CaptureScope,
   operatorId?: string,
+  filterByOp = !!operatorId,
 ): { op: Operation; wrapped: boolean } | undefined {
   const cur = opId ? p.operations.find(o => o.id === opId) : undefined;
-  const smedList = captureOps(p, 'smed', operatorId, true);
+  const smedList = captureOps(p, 'smed', operatorId, filterByOp);
   if (scope === 'smed' || (scope === 'all' && cur && isSmedOp(cur))) {
     if (!smedList.length) return undefined;
     if (!opId) return { op: smedList[0]!, wrapped: false };
@@ -69,9 +70,10 @@ export function nextCaptureOp(
     const j = (i + 1) % smedList.length;
     return { op: smedList[j]!, wrapped: j === 0 };
   }
-  const cyc = opId ? nextCyclicOp(p, opId, operatorId) : undefined;
+  const opFilter = filterByOp ? operatorId : undefined;
+  const cyc = opId ? nextCyclicOp(p, opId, opFilter) : undefined;
   if (cyc) return cyc;
-  const cycAll = cyclicOpsForOperator(p, operatorId);
+  const cycAll = cyclicOpsForOperator(p, opFilter);
   if (cycAll.length) return { op: cycAll[0]!, wrapped: false };
   if (scope === 'all' && smedList.length) return { op: smedList[0]!, wrapped: false };
   return undefined;
@@ -123,11 +125,62 @@ export const updateOperation = (p: Project, id: string, patch: Partial<Operation
   touch({ ...p, operations: p.operations.map(o => (o.id === id ? { ...o, ...patch, id: o.id } : o)) });
 
 export function deleteOperation(p: Project, id: string): Project {
-  const k = { ...p.kaizen, moves: { ...p.kaizen.moves }, targetTimes: { ...p.kaizen.targetTimes } };
-  delete k.moves[id]; delete k.targetTimes[id];
+  const k = {
+    ...p.kaizen,
+    moves: { ...p.kaizen.moves },
+    targetTimes: { ...p.kaizen.targetTimes },
+    reductionPct: { ...(p.kaizen.reductionPct ?? {}) },
+    splits: { ...(p.kaizen.splits ?? {}) },
+    maskedOverrides: { ...(p.kaizen.maskedOverrides ?? {}) },
+    pdca: (p.kaizen.pdca ?? []).map(a =>
+      a.operationIds.includes(id)
+        ? { ...a, operationIds: a.operationIds.filter(x => x !== id) }
+        : a,
+    ),
+  };
+  delete k.moves[id];
+  delete k.targetTimes[id];
+  delete k.reductionPct[id];
+  delete k.splits[id];
+  delete k.maskedOverrides[id];
   return touch({
-    ...p, operations: p.operations.filter(o => o.id !== id), observations: p.observations.filter(o => o.operationId !== id),
-    buffers: p.buffers.map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b)), kaizen: k,
+    ...p,
+    operations: p.operations
+      .filter(o => o.id !== id)
+      .map(o => ({
+        ...o,
+        predecessorIds: o.predecessorIds?.filter(pid => pid !== id),
+        maskedByMachineOpId: o.maskedByMachineOpId === id ? undefined : o.maskedByMachineOpId,
+      })),
+    observations: p.observations
+      .filter(o => o.operationId !== id)
+      .map(o => (o.maskedByMachineOpId === id ? { ...o, maskedByMachineOpId: undefined } : o)),
+    buffers: p.buffers.map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b)),
+    kaizen: k,
+  });
+}
+
+export function batchUpdateObservations(p: Project, ids: string[], patch: Partial<Observation>): Project {
+  if (!ids.length) return p;
+  const set = new Set(ids);
+  return touch({
+    ...p,
+    observations: p.observations.map(o => (set.has(o.id) ? normalizeObs({ ...o, ...patch, id: o.id }) : o)),
+  });
+}
+
+export function shiftObservations(p: Project, ids: string[], deltaSec: number): Project {
+  if (!ids.length || !Number.isFinite(deltaSec) || Math.abs(deltaSec) < 0.001) return p;
+  const set = new Set(ids);
+  return touch({
+    ...p,
+    observations: p.observations.map(o => {
+      if (!set.has(o.id)) return o;
+      const dur = Math.max(0.05, o.endSec - o.startSec);
+      const startSec = Math.max(0, +(o.startSec + deltaSec).toFixed(3));
+      const endSec = +(startSec + dur).toFixed(3);
+      return normalizeObs({ ...o, startSec, endSec });
+    }),
   });
 }
 

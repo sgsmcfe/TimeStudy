@@ -19,6 +19,8 @@ import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { ExportsReportView } from './components/phase2/ExportsReportView';
 import { PipVideoModal } from './components/phase2/shared';
+import { TooltipOverlay } from './components/TooltipOverlay';
+import { TableColumnResizer } from './components/TableColumnResizer';
 import { Icon } from './components/Icons';
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
@@ -117,6 +119,8 @@ export function App() {
         </div>
       </main>
       <PipVideoModal />
+      <TooltipOverlay />
+      <TableColumnResizer />
       {ui.toast ? <div className="toast" role="status" id="toast">{ui.toast}</div> : null}
     </div>
   );

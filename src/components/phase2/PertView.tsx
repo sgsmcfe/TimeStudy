@@ -13,6 +13,7 @@ export function PertView() {
   const sim = project.kaizen.active;
   const [respectBuffers, setRespectBuffers] = useState<'logical' | 'buffered'>('buffered');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selOps, setSelOps] = useState<string[]>([]);
 
   const pert = useMemo(
     () => computePert(project, a, { future: sim, respectBuffers: respectBuffers === 'buffered' }),
@@ -281,11 +282,31 @@ export function PertView() {
 
       <div style={{ height: 14 }} />
 
-      <Card title="Precedence Constraints Editor (B cannot start before A finishes)" flush>
+      <Card title="Precedence Constraints Editor (B cannot start before A finishes)" flush actions={selOps.length > 0 ? (
+        <button type="button" className="btn sm primary" id="btn-pert-combined-pdca"
+          onClick={() => {
+            store.addPdcaAction({
+              title: `Combined PERT optimization (${selOps.length} ops)`,
+              source: 'pert',
+              operationIds: selOps,
+              reductionMode: 'pct',
+              reductionValue: 15,
+              simLink: { kind: 'op_reduction', meta: `-15% PERT (${selOps.length} ops)` },
+            });
+            setSelOps([]);
+          }}>✅ + Combined PDCA ({selOps.length} ops)</button>
+      ) : undefined}>
         <div className="tablewrap" style={{ border: 0 }}>
           <table className="t" id="table-pert">
             <thead>
               <tr>
+                <th style={{ width: 28 }}>
+                  <label className="check" title="Select all PERT nodes">
+                    <input type="checkbox" aria-label="Select all PERT operations"
+                      checked={pert.nodes.length > 0 && pert.nodes.every(x => selOps.includes(x.op.id))}
+                      onChange={e => setSelOps(e.target.checked ? pert.nodes.map(x => x.op.id) : [])} />
+                  </label>
+                </th>
                 <th>Operation (B)</th>
                 <th className="num">Duration</th>
                 <th>Predecessors (A → B)</th>
@@ -300,8 +321,15 @@ export function PertView() {
               {pert.nodes.map(n => {
                 const preds = n.op.predecessorIds ?? [];
                 const bufEdges = pert.edges.filter(e => e.to === n.op.id && e.decoupledByBuffer);
+                const checked = selOps.includes(n.op.id);
                 return (
                   <tr key={n.op.id} style={selectedId === n.op.id ? { background: 'var(--accent-soft)' } : undefined}>
+                    <td>
+                      <label className="check">
+                        <input type="checkbox" aria-label={`Select ${n.op.name}`} checked={checked}
+                          onChange={e => setSelOps(cur => (e.target.checked ? [...new Set([...cur, n.op.id])] : cur.filter(x => x !== n.op.id)))} />
+                      </label>
+                    </td>
                     <td>
                       <b>{n.op.name}</b>
                       {n.sharedStation ? <span className="badge" style={{ marginLeft: 6 }} title="Shared Baton Zone station">⇄ Shared</span> : null}

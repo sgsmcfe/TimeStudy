@@ -201,6 +201,10 @@ Cette division est propagée de façon cohérente dans **Yamazumi**, **Shojinka 
 
 ---
 
+### 6.x Masquage machine occasionnel
+Ratio r = 1/K (ou `maskedFrequencyRatio`, ou surcharge Kaizen `maskedOverrides` en simulation uniquement) : part masquée = base·r (absorbée par le temps machine), charge séquentielle = base·(1−r) + dépassement max(0, base·r − temps machine). Une observation `maskedOnce` est masquée ponctuellement et exclue du temps occupé opérateur (Gantt). Hypothèse : le masquage ne modifie jamais `project.observations`.
+
+
 ## 7. Stations Partagées (« Baton Zones ») & Shojinka (`1 → N`)
 
 ### 7.1 Stations partagées — « Baton Zones » (`Station.sharedOperatorIds`)
@@ -407,7 +411,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 154 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 157 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).

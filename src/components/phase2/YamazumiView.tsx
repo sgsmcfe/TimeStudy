@@ -5,7 +5,7 @@ import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty 
 import { Icon } from '../Icons';
 import { YamazumiChart } from './charts';
 import {
-  computeYamazumi, computeOpKaizen, addWaterSpider, moveOperation, resetKaizen,
+  computeYamazumi, computeOpKaizen, resolveOpMasking, addWaterSpider, moveOperation, resetKaizen,
   generateStaffingScenarios, evaluateScenario, scenarioBarKey, autoBalanceSharedZones, autoBalanceRpw,
   type YamView, type YamMetric, type YamKpis,
 } from '../../engine/yamazumi';
@@ -38,6 +38,7 @@ export function YamazumiView() {
   const [colorByErgo, setColorByErgo] = useState(false);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
   const [expandedErgoOpId, setExpandedErgoOpId] = useState<string | null>(null);
+  const [selOps, setSelOps] = useState<string[]>([]);
   const [maxOps, setMaxOps] = useState(() => Math.max(4, project.operators.length + 1));
 
   const k = project.kaizen;
@@ -366,10 +367,34 @@ export function YamazumiView() {
                 </div>
               );
             })()}
+            <div className="row wrap" style={{ marginBottom: 8, justifyContent: 'space-between' }}>
+              <span className="small muted">{selOps.length ? `${selOps.length} operation(s) selected` : 'Select rows to bundle into one Combined PDCA action'}</span>
+              {selOps.length > 0 ? (
+                <button type="button" className="btn sm primary" id="btn-yam-combined-pdca"
+                  onClick={() => {
+                    store.addPdcaAction({
+                      title: `Combined balance / Muda Kaizen (${selOps.length} ops)`,
+                      source: 'yamazumi',
+                      operationIds: selOps,
+                      reductionMode: 'pct',
+                      reductionValue: 20,
+                      simLink: { kind: 'op_reduction', meta: `-20% NVA (${selOps.length} ops)` },
+                    });
+                    setSelOps([]);
+                  }}>✅ + Combined PDCA ({selOps.length} ops)</button>
+              ) : null}
+            </div>
             <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
               <thead><tr>
+                <th style={{ width: 28 }}>
+                  <label className="check" title="Select all operations for combined PDCA">
+                    <input type="checkbox" aria-label="Select all operations"
+                      checked={previews.length > 0 && previews.every(({ op }) => selOps.includes(op.id))}
+                      onChange={e => setSelOps(e.target.checked ? previews.map(({ op }) => op.id) : [])} />
+                  </label>
+                </th>
                 <th>Operation</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
-                <th className="num" title="Applies strictly to the Muda / NVA portion of the operation">Reduce Muda (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>Split into 2 tasks</th>
+                <th className="num" title="Applies strictly to the Muda / NVA portion of the operation">Reduce Muda (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>⚙ // Mach (Sim)</th><th>Split into 2 tasks</th>
               </tr></thead>
               <tbody>
                 {previews.map(({ op, p }) => {
@@ -382,12 +407,23 @@ export function YamazumiView() {
                   const isVa = op.scope === 'cyclic' && op.category === 'VA';
                   const stObj = project.stations.find(s => s.id === primaryStation(project, op));
                   const sharedOps = (stObj?.sharedOperatorIds?.length ?? 0) >= 2 ? stObj!.sharedOperatorIds! : undefined;
+                  const machineOps = project.operations.filter(x => x.id !== op.id && x.category === 'MACHINE');
+                  const mCfg = resolveOpMasking(project, op, true);
+                  const curMachId = mCfg && mCfg.ratio > 0 ? mCfg.machineOpId : '';
+                  const curEveryK = mCfg?.everyK ?? (mCfg && mCfg.ratio > 0 ? Math.max(1, Math.round(1 / mCfg.ratio)) : 1);
+                  const checked = selOps.includes(op.id);
                   return (
                     <tr key={op.id}>
                       <td>
+                        <label className="check">
+                          <input type="checkbox" aria-label={`Select ${op.name}`} checked={checked}
+                            onChange={e => setSelOps(cur => (e.target.checked ? [...new Set([...cur, op.id])] : cur.filter(x => x !== op.id)))} />
+                        </label>
+                      </td>
+                      <td>
                         <span className={`badge ${op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>{op.scope === 'off_cycle' ? 'OFF' : op.category}</span>{' '}
                         {op.name}
-                        {op.maskedByMachineOpId ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">masked</span> : null}
+                        {mCfg && mCfg.ratio > 0 ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">{mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : mCfg.ratio < 0.999 ? `masked ${Math.round(mCfg.ratio * 100)}%` : 'masked'}</span> : null}
                         {sharedOps ? <span className="badge" style={{ marginLeft: 4, borderColor: 'var(--accent)', color: 'var(--accent)' }} title="Shared Baton Zone station">⇄ Shared</span> : null}
                         <button type="button" className={`chip ${op.fixedStation ? 'on' : ''}`} style={{ marginLeft: 4, fontSize: 10, padding: '1px 5px' }}
                           data-fixed-op={op.id}
@@ -440,6 +476,40 @@ export function YamazumiView() {
                         </div>
                       </td>
                       <td>
+                        {op.scope === 'cyclic' && op.category !== 'MACHINE' && machineOps.length > 0 ? (
+                          <div className="row wrap" style={{ gap: 4 }}>
+                            <select aria-label={`Sim parallel machine ${op.name}`} data-yam-mask-op={op.id} value={curMachId}
+                              style={{ maxWidth: 112 }}
+                              onChange={e => {
+                                const mid = e.target.value;
+                                if (!mid) {
+                                  store.setKaizenMaskedOverride(op.id, op.maskedByMachineOpId ? { machineOpId: op.maskedByMachineOpId, ratio: 0 } : null);
+                                } else {
+                                  store.setKaizenMaskedOverride(op.id, { machineOpId: mid, everyK: curEveryK, ratio: +(1 / curEveryK).toFixed(4) });
+                                }
+                              }}>
+                              <option value="">Seq (none)</option>
+                              {machineOps.map(mx => <option key={mx.id} value={mx.id}>{mx.name}</option>)}
+                            </select>
+                            {curMachId ? (
+                              <select aria-label={`Sim masking freq ${op.name}`} data-yam-mask-freq={op.id} value={String(curEveryK)}
+                                style={{ width: 76 }}
+                                onChange={e => {
+                                  const ek = Math.max(1, Number(e.target.value) || 1);
+                                  store.setKaizenMaskedOverride(op.id, { machineOpId: curMachId, everyK: ek, ratio: +(1 / ek).toFixed(4) });
+                                }}>
+                                <option value="1">1/1 (100%)</option>
+                                <option value="2">1/2 (50%)</option>
+                                <option value="3">1/3 (33%)</option>
+                                <option value="4">1/4 (25%)</option>
+                                <option value="5">1/5 (20%)</option>
+                                <option value="10">1/10 (10%)</option>
+                              </select>
+                            ) : null}
+                          </div>
+                        ) : <span className="small faint">—</span>}
+                      </td>
+                      <td>
                         {split ? (
                           <div className="col" style={{ gap: 4 }}>
                             <div className="row wrap" style={{ gap: 4 }}>
@@ -484,12 +554,13 @@ export function YamazumiView() {
               </tbody>
               <tfoot>
                 <tr style={{ fontWeight: 700, background: 'var(--panel-2)' }}>
+                  <td />
                   <td>Total ({previews.length} ops)</td>
                   <td className="num">{fmt(totals.before)}</td>
                   <td className="num" style={{ color: 'var(--warn)' }}>{fmt(totals.nva)}</td>
                   <td className="num" style={{ color: 'var(--ok)' }}>{fmt(totals.after)}</td>
                   <td className="num" style={{ color: 'var(--ok)' }}>-{fmt(totals.gain)}</td>
-                  <td colSpan={4} className="small muted">{totals.pdca > 0 ? `incl. -${fmt(totals.pdca)} from simulated PDCA actions` : ''}</td>
+                  <td colSpan={5} className="small muted">{totals.pdca > 0 ? `incl. -${fmt(totals.pdca)} from simulated PDCA actions` : ''}</td>
                 </tr>
               </tfoot>
             </table></div>

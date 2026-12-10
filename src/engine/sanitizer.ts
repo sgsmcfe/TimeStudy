@@ -114,6 +114,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       defaultMudaTagIds: cleanMuda(o.defaultMudaTagIds), kaizenNote: str(o.kaizenNote),
       manualLrtOverrideSec: typeof o.manualLrtOverrideSec === 'number' && Number.isFinite(o.manualLrtOverrideSec) && o.manualLrtOverrideSec >= 0 ? o.manualLrtOverrideSec : undefined,
       maskedByMachineOpId: optStr(o.maskedByMachineOpId),
+      maskedFrequencyRatio: typeof o.maskedFrequencyRatio === 'number' && Number.isFinite(o.maskedFrequencyRatio) ? clamp(o.maskedFrequencyRatio, 0, 1) : undefined,
+      maskedEveryK: typeof o.maskedEveryK === 'number' && Number.isFinite(o.maskedEveryK) && o.maskedEveryK >= 1 ? Math.min(100, Math.round(o.maskedEveryK)) : undefined,
       ...(rawPreds && rawPreds.length ? { predecessorIds: rawPreds } : {}),
       ...(ratingPctOverride !== undefined ? { ratingPctOverride } : {}),
       ...(pfdPctOverride !== undefined ? { pfdPctOverride } : {}),
@@ -164,11 +166,15 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       }
     }
     const segmentGroupId = optStr(o.segmentGroupId);
+    const obsMaskOp = optStr(o.maskedByMachineOpId);
     observations.push({
       id: o.id, videoId, operationId, operatorId, startSec: s, endSec: e,
       stationId: stationId && stationIds.has(stationId) ? stationId : undefined, locationId: locationId && locIds.has(locationId) ? locationId : undefined,
       batchMode: oneOf<BatchMode>(o.batchMode, ['one_piece', 'batch', 'periodic'], 'one_piece'), batchSize: Math.max(1, Math.floor(num(o.batchSize, 1))),
-      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}), ...(segmentGroupId ? { segmentGroupId } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
+      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}),
+      ...(o.maskedOnce === true ? { maskedOnce: true } : {}),
+      ...(obsMaskOp && operationIds.has(obsMaskOp) && obsMaskOp !== operationId ? { maskedByMachineOpId: obsMaskOp } : {}),
+      ...(segmentGroupId ? { segmentGroupId } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
     });
   });
 
@@ -209,6 +215,17 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   if (isObj(kr.mudaReductionPct)) for (const [k, v] of Object.entries(kr.mudaReductionPct)) if (mudaIds.has(k) && typeof v === 'number' && Number.isFinite(v)) mudaReductionPct[k] = clamp(v, 0, 100);
   const stationParallel: Record<string, number> = {};
   if (isObj(kr.stationParallel)) for (const [k, v] of Object.entries(kr.stationParallel)) if (stationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) stationParallel[k] = clamp(Math.floor(v), 1, 10);
+  const maskedOverrides: Record<string, { machineOpId: string; ratio: number; everyK?: number } | null> = {};
+  if (isObj(kr.maskedOverrides)) {
+    for (const [k, v] of Object.entries(kr.maskedOverrides)) {
+      if (!operationIds.has(k)) continue;
+      if (v === null) { maskedOverrides[k] = null; continue; }
+      if (isObj(v) && typeof v.machineOpId === 'string' && operationIds.has(v.machineOpId) && v.machineOpId !== k) {
+        const everyK = typeof v.everyK === 'number' && Number.isFinite(v.everyK) && v.everyK >= 1 ? clamp(Math.round(v.everyK), 1, 1000) : undefined;
+        maskedOverrides[k] = { machineOpId: v.machineOpId, ratio: clamp(num(v.ratio, 1), 0, 1), ...(everyK ? { everyK } : {}) };
+      }
+    }
+  }
   const cleanSplits = (rawSplits: unknown) => {
     const out: Record<string, { part1Name?: string; part2Name?: string; targetBar: string; secondPct: number }> = {};
     if (isObj(rawSplits)) {
@@ -292,6 +309,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
     ...(Object.keys(mudaReductionPct).length ? { mudaReductionPct } : {}),
     ...(Object.keys(stationParallel).length ? { stationParallel } : {}),
+    ...(Object.keys(maskedOverrides).length ? { maskedOverrides } : {}),
     ...(Object.keys(splits).length ? { splits } : {}),
     ...(pdca.length ? { pdca } : {}),
     ...(scenarios.length ? { scenarios } : {}),

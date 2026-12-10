@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
-import { analyze, type Analysis } from '../../engine/statistics';
+import { analyze, getDeclaredMudaPresets, type Analysis } from '../../engine/statistics';
 import type { Project } from '../../types/domain';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from '../phase1/SyntheticStage';
@@ -45,6 +45,7 @@ export function PipVideoModal() {
     return () => { v.removeEventListener('timeupdate', onTime); v.removeEventListener('loadedmetadata', onMeta); };
   }, [pip, url, video?.isSyntheticDemo, start, end]);
 
+  const declaredMudas = useMemo(() => getDeclaredMudaPresets(project), [project]);
   if (!pip) return null;
   const obs = pip.obsId ? project.observations.find(o => o.id === pip.obsId) : undefined;
   const op = obs ? project.operations.find(o => o.id === obs.operationId) : undefined;
@@ -83,6 +84,22 @@ export function PipVideoModal() {
           <div className="row wrap" id="pip-muda">
             {project.mudaTags.map(m => <button key={m.id} className={`chip ${obs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(obs.id, m.id)}><span className="dot" style={{ background: m.color }} />{m.name}</button>)}
           </div>
+          {declaredMudas.length ? (
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small faint">♻ Reuse declared Muda (this study):</span>
+              <div className="row wrap" style={{ gap: 4 }}>
+                {declaredMudas.slice(0, 6).map(pr => (
+                  <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }}
+                    data-tip={pr.note ? `${pr.tagName}: ${pr.note}` : pr.tagName}
+                    onClick={() => store.applyDeclaredMuda([obs.id], pr)}>
+                    <span className="dot" style={{ background: pr.color }} />
+                    <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 20)}` : ''}</span>
+                    {pr.durationSec ? <span className="mono">{pr.durationSec}s</span> : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {obs.mudaTagIds.length ? (
             <div className="col" style={{ gap: 4 }}>
               {obs.mudaTagIds.map(mid => {

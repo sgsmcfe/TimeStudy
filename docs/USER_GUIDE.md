@@ -58,6 +58,16 @@ TimeStudy strictly separates shop-floor measurement from analytics and improveme
 
 ---
 
+### 2.x Ergonomics: pop-ups, multi-select, masking & reusable Mudas
+- Video panel: **Float** / **Detach** / **Dock**. Side panel toggle `#btn-toggle-side`.
+- Clicking an observation opens the inspector pop-up; clicking an op opens the operation editor pop-up. Hovering any element shows a tooltip; drag column borders to resize.
+- Timeline: Ctrl/Shift-click or lasso to select several bars, then drag them onto another operator/station lane; the batch inspector edits/shifts/deletes them together.
+- Masking: tick **Masked once** on a single observation, or set "masked 1 every K cycles" in the operation editor. In Yamazumi the **⚙ // Mach (Sim)** column overrides masking in simulation only.
+- Operations: add / bulk paste buttons at the bottom of the list. Declared Mudas are reusable via ♻ chips.
+- PDCA: select several ops (Yamazumi, Variations & Mudas, PERT) and create one combined action; merge duplicate cards in the PDCA view.
+- Live stopwatch cycles through **all** steps and loops back to step 1.
+
+
 ## 3. Pillar 2 · Analyse — Lean Engineering Diagnostics & Sim → PDCA Triggers (9 Views)
 
 Every diagnostic view lets you inspect measured reality and spawn linked simulation scenarios directly into **`3. PDCA`**:

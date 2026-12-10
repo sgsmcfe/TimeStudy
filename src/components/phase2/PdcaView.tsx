@@ -36,6 +36,7 @@ export function PdcaView() {
   const [sourceFilter, setSourceFilter] = useState<'all' | PdcaSource>('all');
   const [onlySim, setOnlySim] = useState(false);
   const [expandedOps, setExpandedOps] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const pdcaList = project.kaizen.pdca ?? [];
   const ops = useMemo(() => sortedOps(project), [project]);
@@ -179,6 +180,12 @@ export function PdcaView() {
             {SOURCES.map(s => <option key={s.v} value={s.v}>{s.l}</option>)}
           </select>
           <Check checked={onlySim} onChange={setOnlySim} label="Simulated only" />
+          {selectedIds.length >= 2 ? (
+            <button type="button" className="btn sm primary" id="btn-pdca-merge"
+              onClick={() => { store.mergePdcaActions(selectedIds); setSelectedIds([]); }}>
+              🔗 Combine selected ({selectedIds.length})
+            </button>
+          ) : null}
           <button type="button" className="btn sm" id="btn-pdca-open-diff" onClick={() => store.setView('exports')}>Compare T0 vs T1 / Realization →</button>
           <button className="btn sm primary" id="btn-pdca-new" onClick={() => store.addPdcaAction({ source: 'general' })}>＋ New PDCA Action</button>
         </div>
@@ -188,9 +195,14 @@ export function PdcaView() {
             {filtered.map(act => {
               const imp = portfolio.byAction[act.id];
               const jumpView = SOURCE_VIEW.get(act.source ?? 'general');
+              const picked = selectedIds.includes(act.id);
               return (
                 <div key={act.id} className="card" style={{ boxShadow: 'none', padding: 12, borderLeft: `4px solid ${act.enabled ? 'var(--ok)' : 'var(--border-strong)'}` }} data-pdca-card={act.id}>
                   <div className="row wrap">
+                    <label className="check" title="Select action to combine">
+                      <input type="checkbox" aria-label={`Select ${act.title}`} checked={picked}
+                        onChange={e => setSelectedIds(cur => (e.target.checked ? [...new Set([...cur, act.id])] : cur.filter(x => x !== act.id)))} />
+                    </label>
                     <Check id={`chk-pdca-sim-${act.id}`} checked={act.enabled}
                       onChange={b => {
                         if (b) {
